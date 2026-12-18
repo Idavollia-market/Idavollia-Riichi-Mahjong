@@ -1,0 +1,348 @@
+// 从插件目录启动。直接调用发行 WASM，模拟不透明源 iframe 的握手、出牌与复盘。
+// 依赖 Node 及本地 playwright。截图只保存在 target，随 npm 脚本及 Rust 源码一并排除出包。
+const fs = require('node:fs'),
+  assert = require('node:assert/strict'),
+  path = require('node:path')
+const { chromium } = require('playwright')
+const qa = 'target/qa'
+fs.mkdirSync(qa, { recursive: true })
+let seed = 123n
+const wasm = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync('plugin.wasm')), {
+  atp: {
+    host_log() {},
+    host_rng_next_u64: () => (seed = BigInt.asUintN(64, seed * 6364136223846793005n + 1n)),
+  },
+}).exports
+function invoke(op, input) {
+  const b = Buffer.from(JSON.stringify(input)),
+    ptr = wasm.atp_alloc(b.length)
+  new Uint8Array(wasm.memory.buffer, ptr, b.length).set(b)
+  const out = wasm.atp_call(op, ptr, b.length),
+    addr = Number(out >> 32n),
+    n = Number(out & 0xffffffffn)
+  const msg = JSON.parse(Buffer.from(wasm.memory.buffer, addr, n).toString())
+  wasm.atp_free(ptr, b.length)
+  wasm.atp_free(addr, n)
+  assert.equal(msg.status, 'ok', msg.message)
+  return msg.value
+}
+function init(n = 4, config = { length: 'south' }) {
+  const players = ['月见千夏', '松风', '岚山夜雨', '青叶']
+    .slice(0, n)
+    .map((display_name, i) => ({
+      id: 'p' + i,
+      display_name,
+      seat_no: i + 1,
+      player_type: i ? 'ai' : 'local_human',
+    }))
+  return invoke(1, { room_id: 'test', config, players, rng_seed: 1 }).state
+}
+let state = init(),
+  seq = 1,
+  presentation = null
+const viewer = { viewer_id: 'p0', access: 'player' }
+function project(who = viewer) {
+  return { ...invoke(2, { state, viewer: who }), phase_seq: seq }
+}
+function step(action) {
+  const actor_id = state.phase.active_speaker_id
+  action ||= invoke(6, { state, actor_id })
+  const out = invoke(4, { state, actor_id, action })
+  state = out.state
+  seq++
+  presentation = invoke(9, {
+    state,
+    viewer,
+    step_events: out.events.map((e) => ({ ...e, seq, created_at_ms: 0 })),
+  })
+}
+const root = 'https://host.invalid/',
+  bundle = 'https://atp-sandbox.invalid/test/ui_bundle/'
+async function run(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  page.setDefaultTimeout(4500)
+  const errors = []
+  page.on('pageerror', (e) => {
+    console.error(e)
+    errors.push(String(e))
+  })
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.route('**/*', async (route) => {
+    const url = route.request().url()
+    if (url === root)
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><style>html,body{height:100%;overflow:hidden}body{margin:0}iframe{border:none;width:100%;height:100%}</style>
+      <script>let calls=[];window.onmessage=e=>{if(e.origin==='null')calls.push(e.data)}</script>
+      <iframe sandbox="allow-scripts" src="${bundle}index.html"></iframe>`,
+      })
+    const file = url.slice(bundle.length)
+    if (!url.startsWith(bundle) || !file.match(/^[\w./-]+$/) || file.includes('..')) return route.abort()
+    const csp = `sandbox allow-scripts;default-src 'none';script-src ${bundle};style-src ${bundle} 'unsafe-inline';img-src ${bundle} data:;base-uri 'none';form-action 'none'`
+    return route.fulfill({
+      path: path.join(process.env.ATP_ROOT || '.', 'ui_bundle', file),
+      headers: { 'content-security-policy': csp, 'x-content-type-options': 'nosniff' },
+    })
+  })
+  await page.goto(root)
+  const panel = page.frames()[1]
+  const send = (data) => page.evaluate((msg) => frames[0].postMessage(msg, '*'), data)
+  const sync = async (view = project(), read_only = false, motion = null) => {
+    assert.deepEqual(view.ui_directives, [{ component: 'sandbox_panel' }])
+    await send({ type: 'view_sync', view, read_only, speed: 1, presentation: motion })
+    await panel.waitForSelector('#center')
+    await panel.evaluate(async () => {
+      await Promise.all([...document.images].map((i) => i.decode()))
+    })
+  }
+  const shot = async (name) => page.screenshot({ path: qa + '/' + name + '.png' })
+  const submitted = () => page.evaluate(() => calls.filter((c) => c.type === 'action_submit'))
+  await page.waitForFunction(() => calls.find((c) => c.type === 'ready'))
+  if (process.env.NATIVE_VIEW) {
+    const filename = process.env.NATIVE_VIEW
+    const opening = JSON.parse(fs.readFileSync(filename))
+    await sync(opening)
+    const tile = panel.locator('[data-hand="4"]')
+    await tile.click()
+    await tile.click()
+    const [action] = await submitted()
+    assert.equal(action.expected_phase_seq, opening.phase_seq)
+    assert.equal(action.payload.tile, opening.private_state.hand[4])
+    assert.deepEqual(errors, [])
+    fs.writeFileSync(filename.replace(/\.json$/, '.action'), JSON.stringify(action))
+    return
+  }
+  await sync()
+  await shot('initial')
+  const btn = panel.locator('[data-hand="4"]')
+  await btn.click()
+  assert.equal((await submitted()).length, 0)
+  await btn.click()
+  await btn.click()
+  const [act] = await submitted()
+  assert.equal((await submitted()).length, 1)
+  assert.equal(act.action_type, 'discard')
+  assert.equal(act.expected_phase_seq, seq)
+  assert.equal(act.payload.tile, project().private_state.hand[4])
+  await send({ type: 'action_result', ok: true, request_id: act.request_id })
+  await btn.click()
+  assert.equal((await submitted()).length, 1)
+  step(act)
+  await sync(project(), false, presentation)
+  assert.equal(
+    await panel.locator('[data-instance-id="river-0-0"]').getAttribute('data-tile'),
+    String(act.payload.tile),
+  )
+  assert.equal(await panel.locator('[data-hand]').count(), 13)
+  console.log('出牌成功', act.payload, '下一席', state.phase.active_speaker_id)
+  while (state.data.p[0].river.length < 8 && !state.data.result) step()
+  while (state.phase.active_speaker_id !== 'p0' && !state.data.result) step()
+  const middle = project()
+  await page.mouse.move(0, 0)
+  for (const [width, height] of [
+    [1920, 1080],
+    [1280, 720],
+    [840, 473],
+    [560, 315],
+    [1550, 620],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await sync(middle)
+    await page.waitForTimeout(100)
+    await shot('table-' + width)
+    const boxes = await panel
+      .locator('.rack,.river,#dora,.switches,nav')
+      .evaluateAll((items) => items.map((el) => el.getBoundingClientRect().toJSON()))
+    assert.ok(
+      boxes.every((r) => r.left >= -1 && r.right <= width + 1 && r.top >= -1 && r.bottom <= height + 1),
+      JSON.stringify(boxes),
+    )
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const stress = structuredClone(middle)
+  for (const p of stress.public_state.players) {
+    p.river = Array.from({ length: 23 }, (_, j) => (j * 13) % 37)
+    p.called = [5]
+    p.reach = 4
+    p.count = 2
+    p.sets = Array.from({ length: 4 }, () => ({ kind: '加杠', tiles: [4, 4, 4, 34], from: 1, taken: 4 }))
+  }
+  stress.private_state.hand = [30, 31]
+  await sync(stress)
+  await shot('extreme')
+  const spec = project({ viewer_id: 'p0', access: 'spectator' })
+  assert.equal(spec.private_state, null)
+  assert.deepEqual(spec.allowed_actions, [])
+  await sync(spec, true)
+  await panel.locator('[data-command=rotate]').click()
+  assert.equal(await panel.locator('[data-hand]').count(), 0)
+  assert.equal(await panel.locator('.concealed [data-tile]').count(), 0)
+  await shot('spectator')
+  await sync(middle, true)
+  await panel.locator('[data-hand]').first().click({ force: true })
+  await panel.locator('#center').click({ button: 'right' })
+  assert.equal((await submitted()).length, 1)
+  while (!state.data.result && seq < 200) step()
+  assert.ok(state.data.result)
+  await sync(project(), false, presentation)
+  await panel.waitForSelector('.rank')
+  await panel.waitForFunction(() => document.querySelector('#effects').childElementCount === 0)
+  await panel.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  await shot('result')
+  await sync(project({ viewer_id: state.phase.active_speaker_id, access: 'player' }))
+  await panel.locator('.next').click()
+  let count = 1
+  const latest = async () => {
+    await page.waitForFunction((n) => calls.filter((c) => c.type === 'action_submit').length >= n, ++count)
+    assert.equal((await submitted()).length, count)
+    return (await submitted()).at(-1)
+  }
+  const next = await latest()
+  assert.equal(next.action_type, 'next')
+  step(next)
+  await sync(project(), false, presentation)
+  await sync(middle, true)
+  assert.equal(await panel.locator('#effects > *, .rank').count(), 0)
+  // 给特定席位配牌，由 WASM 自己列出响应选项并裁决，不伪造动作白名单。
+  const claim = async () => {
+    state = init()
+    state.data.p[0].hand = [0, 1, 2, 3, 4, 34, 6, 7, 8, 9, 12, 13, 33]
+    state.data.p[3].hand = [0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 13, 14, 15, 5]
+    state.data.turn = 3
+    state.phase.active_speaker_id = 'p3'
+    state.data.draw = 5
+    for (const p of state.data.p) p.wait = []
+    step({ action_type: 'discard', payload: { tile: 5 } })
+    while (state.phase.active_speaker_id !== 'p0') step({ action_type: 'pass', payload: null })
+    await sync()
+  }
+  await claim()
+  await panel.locator('[data-group=chi]').click()
+  await panel.locator('[data-act=chi_3_34]').click()
+  const chi = await latest()
+  assert.equal(chi.action_type, 'chi_3_34')
+  step(chi)
+  await sync(project(), false, presentation)
+  assert.deepEqual(state.data.p[0].sets[0].tiles, [3, 34, 5])
+  assert.equal(await panel.locator('.rack0 .meld .side').getAttribute('data-tile'), '5')
+  await claim()
+  await panel.locator('#center').click({ button: 'right' })
+  const pass = await latest()
+  assert.equal(pass.action_type, 'pass')
+  step(pass)
+  await sync()
+
+  state = init()
+  state.data.p[0].hand = [0, 1, 2, 12, 13, 14, 23, 24, 25, 19, 20, 31, 31, 33]
+  state.data.draw = 33
+  seq++
+  await sync()
+  await panel.locator('[data-group=reach]').click()
+  const candidate = panel.locator('[data-hand][data-tile="33"].candidate')
+  await candidate.click()
+  assert.match(await panel.locator('.hint').textContent(), /听/)
+  await candidate.click()
+  const reach = await latest()
+  assert.equal(reach.action_type, 'reach_33')
+  step(reach)
+  await sync(project(), false, presentation)
+  assert.equal(await panel.locator('.r0 .side.reach').count(), 1)
+
+  state = init(3)
+  seq++
+  await sync()
+  assert.equal(await panel.locator('.rack').count(), 3)
+  await panel.locator('nav [data-toggle=felt]').click()
+  await shot('sanma')
+  const n = (await submitted()).length
+  await panel.locator('[data-toggle=draw]').click()
+  await page.waitForFunction((count) => calls.filter((c) => c.type === 'action_submit').length > count, n)
+  const draw = await latest()
+  assert.equal(draw.payload.tile, state.data.draw)
+  await send({ type: 'action_result', request_id: draw.request_id, ok: false, error: '阶段已更新' })
+  await panel.waitForSelector('#notice:not(:empty)')
+  await panel.locator('[data-toggle=draw]').click()
+  await panel.locator('[data-command=settings]').click()
+  await panel.locator('[data-toggle=quick]').click()
+  await panel.locator('[data-command=cancel]').click()
+  await panel.locator('[data-hand]').first().click()
+  const quick = await latest()
+  assert.notEqual(quick.request_id, draw.request_id)
+  assert.equal(quick.action_type, 'discard')
+  step(quick)
+
+  await claim()
+  await panel.locator('[data-toggle=skip]').click()
+  const skip = await latest()
+  assert.equal(skip.action_type, 'pass')
+  step(skip)
+  // 禁鸣不应跳过荣和，必须单独打开自动和牌。
+  state = init()
+  state.data.turn = 3
+  state.phase.active_speaker_id = 'p3'
+  state.data.p[3].hand[12] = 21
+  state.data.draw = null
+  const winner = state.data.p[0]
+  winner.hand = [0, 1, 2, 12, 13, 14, 23, 24, 25, 19, 20, 31, 31]
+  winner.wait = [18, 21]
+  winner.reach = 1
+  winner.river = [33]
+  step({ action_type: 'discard', payload: { tile: 21 } })
+  await sync()
+  await panel.waitForSelector('[data-act=ron]')
+  await page.waitForTimeout(550)
+  assert.equal((await submitted()).length, count)
+  await panel.locator('[data-toggle=win]').click()
+  const win = await latest()
+  assert.equal(win.action_type, 'ron')
+  step(win)
+  assert.ok(state.data.won)
+
+  // 单局全流程。本人每一个决策提交都来自面板按钮，其他席位由插件兜底策略执行。
+  state = init(4, { length: 'single' })
+  state.data.room = 'full'
+  seq++
+  let decisions = 0
+  while (!state.data.done && decisions < 60) {
+    const actor_id = state.phase.active_speaker_id
+    if (actor_id !== 'p0') {
+      step()
+      continue
+    }
+    await sync()
+    const a = invoke(6, { state, actor_id })
+    const type = a.action_type
+    if (type === 'discard' || type.startsWith('reach_')) {
+      if (type !== 'discard') await panel.locator('[data-group=reach]').click()
+      const t = type === 'discard' ? a.payload.tile : type.slice(6)
+      await panel.locator(`[data-hand][data-tile="${t}"]`).first().click()
+    } else {
+      await panel.locator(`[data-act="${type}"]`).click()
+    }
+    const sent = await latest()
+    assert.deepEqual([sent.action_type, sent.payload, sent.expected_phase_seq], [type, a.payload, seq])
+    step(sent)
+    decisions++
+  }
+  assert.ok(state.data.done && decisions > 0)
+  await sync()
+  assert.equal(await panel.locator('.rank').count(), 4)
+  console.log('完整单局点击通过，本席面板决策', decisions)
+  assert.deepEqual(errors, [])
+  console.log('多尺寸、压力局面、观战、只读跳转及沙盒资源检查通过', seq)
+}
+chromium
+  .launch({ headless: true, executablePath: process.env.CHROMIUM })
+  .then(async (browser) => {
+    try {
+      await run(browser)
+    } finally {
+      await browser.close()
+    }
+  })
+  .catch((e) => {
+    console.error(e)
+    process.exitCode = 1
+  })

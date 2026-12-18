@@ -1,0 +1,100 @@
+{
+  "type": "object",
+  "properties": {
+    "length": {
+      "title": "对局长度",
+      "type": "string",
+      "default": "single",
+      "oneOf": [
+        {
+          "const": "single",
+          "title": "一局"
+        },
+        {
+          "const": "east",
+          "title": "东风战"
+        },
+        {
+          "const": "south",
+          "title": "半庄"
+        }
+      ]
+    },
+    "nine": {
+      "type": "boolean",
+      "title": "九种九牌",
+      "default": true
+    },
+    "winds": {
+      "type": "boolean",
+      "title": "四风连打",
+      "default": true
+    },
+    "four_kans": {
+      "type": "boolean",
+      "title": "四杠散了",
+      "default": true
+    },
+    "all_reach": {
+      "type": "boolean",
+      "title": "全员立直流局",
+      "default": true
+    },
+    "nagashi": {
+      "type": "boolean",
+      "title": "流局满贯",
+      "default": true
+    },
+    "pao": {
+      "type": "boolean",
+      "title": "包牌责任支付",
+      "default": true
+    },
+    "kokushi_rob": {
+      "type": "boolean",
+      "title": "国士无双抢暗杠",
+      "default": true
+    },
+    "multi_ron": {
+      "type": "boolean",
+      "title": "允许多人荣和（关闭为头跳）",
+      "default": false
+    },
+    "triple_draw": {
+      "type": "boolean",
+      "title": "三家和了流局",
+      "default": false
+    },
+    "extend": {
+      "type": "boolean",
+      "title": "延长战（东入南、南入西）",
+      "default": false
+    },
+    "bust": {
+      "type": "boolean",
+      "title": "飞人（负分结束）",
+      "default": true
+    },
+    "agari_yame": {
+      "type": "boolean",
+      "title": "终局止和（末局庄家首位和牌结束）",
+      "default": false
+    }
+  },
+  "additionalProperties": false,
+  "default": {
+    "length": "single",
+    "nine": true,
+    "winds": true,
+    "four_kans": true,
+    "all_reach": true,
+    "nagashi": true,
+    "pao": true,
+    "kokushi_rob": true,
+    "multi_ron": false,
+    "triple_draw": false,
+    "extend": false,
+    "bust": true,
+    "agari_yame": false
+  }
+}

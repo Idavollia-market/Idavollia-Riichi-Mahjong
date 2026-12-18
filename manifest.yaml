@@ -1,0 +1,30 @@
+schema_version: "1.2"
+plugin_id: "riichi_mahjong"
+name: "立直麻将"
+version: "0.2.3"
+engine_api_version: "^2.0"
+author: ATP · 牌图 lietxia · 计分 Agari
+license: "MIT / M+（详见 NOTICE.txt）"
+description: 青林月影 · 三人与四人立直麻将。四方牌河、点牌立直、拔北、多人荣和与可选流局规则。支持一局、东风战和半庄。
+tags: [麻将, 日麻, 四人, 三人]
+category: card_board
+kind: wasm
+wasm_entry: plugin.wasm
+sandbox_limits: {max_memory_mb: 16, max_fuel_per_call: 10000000}
+players: {min: 3, max: 4}
+modes:
+  supports_local_solo: true
+  supports_remote_multiplayer: true
+  supports_all_ai_sim: true
+  requires_ai_gm: false
+capabilities:
+  floor_modes: [sequential]
+  channels: [public, private]
+  guest_install_required: true
+permissions:
+  network_access: false
+  filesystem_scope: plugin_assets_ro
+ui:
+  sandbox_bundle:
+    entry: ui_bundle/index.html
+integrity: {}

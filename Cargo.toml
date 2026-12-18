@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "atp-riichi_mahjong"
+version = "0.2.3"
+edition = "2024"
+rust-version = "1.100.1"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+plugin-sdk = { path = ".cargo/atp-sdk" }
+serde_json = "1"
+serde = {version="1",features=["derive"]}
+agari = {path=".cargo/agari"}
+
+[profile.release]
+panic = "abort"
+strip = true
