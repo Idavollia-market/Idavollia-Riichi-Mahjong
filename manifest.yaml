@@ -1,7 +1,7 @@
 schema_version: "1.2"
 plugin_id: "riichi_mahjong"
 name: "立直麻将"
-version: "0.2.3"
+version: "0.2.4"
 engine_api_version: "^2.0"
 author: ATP · 牌图 lietxia · 计分 Agari
 license: "MIT / M+（详见 NOTICE.txt）"

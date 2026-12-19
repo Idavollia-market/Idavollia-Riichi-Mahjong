@@ -18,10 +18,10 @@
   }
   const labels = {
     sort: '自动理牌',
-    win: '自动和牌',
-    skip: '禁止鸣牌',
-    draw: '自动摸切',
-    quick: '快速出牌',
+    win: '预选和牌',
+    skip: '预选过牌',
+    draw: '预选摸切',
+    quick: '单击预填',
     felt: '绿绒桌布',
     sound: '牌桌音效',
     reduced: '减少动态效果',
@@ -80,8 +80,6 @@
     mine,
     readOnly,
     actions = new Map(),
-    sequence = 0,
-    pending,
     syncKey
   let selected = -1,
     reach = false,
@@ -94,7 +92,30 @@
     ordered = [],
     previousRound
   const post = (data) => parent.postMessage(data, '*')
-  const playable = () => !readOnly && mine && !pending
+  const draft = window.connectDraft((state, message) => {
+    if (!view || readOnly) return
+    if (state.busy || state.action_type) clearTimeout(timer)
+    if (state.action_type === 'discard' && state.payload?.tile != null) {
+      if (ordered[selected] !== state.payload.tile) selected = ordered.indexOf(state.payload.tile)
+    } else if (!state.action_type) {
+      selected = -1
+      reach = false
+      group = ''
+    }
+    // 取消立直或宿主解除忙碌时，重新计算每张手牌可否点选。
+    if (state.action_type?.startsWith('reach_')) {
+      reach = true
+      const tile = Number(state.action_type.slice(6))
+      if (ordered[selected] !== tile) selected = ordered.indexOf(tile)
+    } else if (state.action_type) {
+      reach = false
+      group = ''
+      if (state.action_type !== 'discard') selected = -1
+    }
+    render()
+    toast(message)
+  })
+  const playable = () => !readOnly && mine && !draft.busy
   const discards = () => actions.get('discard')?.payload_schema?.properties?.tile?.enum || []
   const length = () => (pub.mode === 1 ? '一局战' : pub.mode === pub.seats ? '东风战' : '半庄战')
   function resize() {
@@ -230,7 +251,7 @@
       html = ''
     const possible = [...actions.keys()].filter((k) => k !== 'discard')
     if (pub.result) html = '<button data-command="result">查看结算</button>'
-    else if (pending) msg = '等待确认…'
+    else if (draft.busy) msg = '行动处理中…'
     else if (reach) {
       const candidate = actions.get('reach_' + ordered[selected])
       msg = candidate?.label || '立直 · 请选择高亮舍牌'
@@ -258,9 +279,10 @@
       if (view.phase === 'claim' && actions.size) msg = pub.note
       if (selected >= 0) {
         const tip = discardHint(ordered[selected])
-        msg = '再点一次打出 ' + name(ordered[selected]) + (tip ? ' · ' + tip : '')
+        msg = '再点预填舍牌 ' + name(ordered[selected]) + (tip ? ' · ' + tip : '')
       }
     }
+    if (draft.state.ready && !draft.busy) msg = '已预填，请在行动浮条确认或取消'
     if (readOnly && mine) msg = '只读 · 席位复盘'
     bar.classList.toggle('combinations', !!group)
     bar.innerHTML = `<div class="hint">${esc(msg)}</div><div class="buttons">${html}</div>`
@@ -323,7 +345,7 @@
     const content = settings
       ? `<div class="options">${['quick', 'sound', 'felt', 'reduced'].map(toggle).join('')}</div>
       <button data-command="speed">演出速度 × ${opt.speed}</button>
-      <p>点牌选中，再点打出。开启快速出牌后单击打出。右键过牌，Esc 取消选择。关闭理牌时保留新牌的摸入顺序。</p>`
+      <p>点牌选中，再点预填。右键预填过牌，Esc 清除本地选择。所有行动（含预选）均在底部浮条确认或取消。关闭理牌时保留新牌的摸入顺序。</p>`
       : result
         ? resultBody()
         : `<h3>${length()}　${pub.options.multi_ron ? '多人荣和' : '头跳'}</h3>
@@ -378,19 +400,11 @@
     if (type === 'discard' && !discards().includes(payload?.tile)) return
     clearTimeout(timer)
     Motion.stop()
-    pending = 'mj-' + ++sequence
-    operationBar()
-    post({
-      type: 'action_submit',
-      request_id: pending,
-      action_type: type,
-      payload,
-      expected_phase_seq: view.phase_seq,
-    })
+    draft.update(type, payload)
   }
   function auto() {
     clearTimeout(timer)
-    if (!playable() || !actions.size || dialog || group || reach || selected >= 0) return
+    if (draft.state.action_type || !playable() || !actions.size || dialog || group || reach || selected >= 0) return
     const win = actions.has('tsumo') ? 'tsumo' : actions.has('ron') ? 'ron' : null
     if (win && !opt.win) return
     const type =
@@ -443,7 +457,6 @@
     focus = mine?.seat ?? focus % pub.seats
     readOnly = data.read_only !== false || !mine
     actions = new Map((readOnly ? [] : view.allowed_actions).map((a) => [a.action_type, a]))
-    pending = null
     selected = -1
     group = ''
     reach = false
@@ -540,12 +553,6 @@
     if (e.source !== parent || !e.data) return
     const msg = e.data
     if (msg.type === 'view_sync') sync(msg)
-    if (msg.type === 'action_result' && pending && msg.request_id === pending && !msg.ok) {
-      pending = null
-      toast(msg.error || '动作提交失败')
-      operationBar()
-    }
-    // 成功回执先到时保持锁定，等权威视图推进，防止同一牌被提交两次。
   })
   post({ type: 'ready' })
   resize()

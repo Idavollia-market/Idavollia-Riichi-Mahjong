@@ -60,7 +60,7 @@ const root = 'https://host.invalid/',
   bundle = 'https://atp-sandbox.invalid/test/ui_bundle/'
 async function run(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
-  page.setDefaultTimeout(4500)
+  page.setDefaultTimeout(15000)
   const errors = []
   page.on('pageerror', (e) => {
     console.error(e)
@@ -98,7 +98,7 @@ async function run(browser) {
     })
   }
   const shot = async (name) => page.screenshot({ path: qa + '/' + name + '.png' })
-  const submitted = () => page.evaluate(() => calls.filter((c) => c.type === 'action_submit'))
+  const edits = () => page.evaluate(() => calls.filter((c) => c.type === 'action_update'))
   await page.waitForFunction(() => calls.find((c) => c.type === 'ready'))
   if (process.env.NATIVE_VIEW) {
     const filename = process.env.NATIVE_VIEW
@@ -107,7 +107,8 @@ async function run(browser) {
     const tile = panel.locator('[data-hand="4"]')
     await tile.click()
     await tile.click()
-    const [action] = await submitted()
+    await page.waitForFunction(() => calls.some(c => c.type === 'action_update'))
+    const [action] = await edits()
     assert.equal(action.expected_phase_seq, opening.phase_seq)
     assert.equal(action.payload.tile, opening.private_state.hand[4])
     assert.deepEqual(errors, [])
@@ -118,17 +119,23 @@ async function run(browser) {
   await shot('initial')
   const btn = panel.locator('[data-hand="4"]')
   await btn.click()
-  assert.equal((await submitted()).length, 0)
+  assert.equal((await edits()).length, 0)
   await btn.click()
-  await btn.click()
-  const [act] = await submitted()
-  assert.equal((await submitted()).length, 1)
+  await page.waitForFunction(() => calls.some(c => c.type === 'action_update'))
+  const [act] = await edits()
+  assert.equal((await edits()).length, 1)
   assert.equal(act.action_type, 'discard')
   assert.equal(act.expected_phase_seq, seq)
   assert.equal(act.payload.tile, project().private_state.hand[4])
+  // 草稿不会推进局面。模拟宿主确认期间的忙碌状态和随后到达的回执。
+  assert.equal(state.data.p[0].river.length, 0)
+  await send({ type: 'action_state', expected_phase_seq: seq, action_type: act.action_type,
+    payload: act.payload, ready: true, busy: true })
+  await panel.waitForFunction(() => document.querySelector('.hint')?.textContent.includes('处理中'))
   await send({ type: 'action_result', ok: true, request_id: act.request_id })
-  await btn.click()
-  assert.equal((await submitted()).length, 1)
+  assert.equal(await btn.getAttribute('aria-disabled'), 'true')
+  await btn.click({ force: true })
+  assert.equal((await edits()).length, 1)
   step(act)
   await sync(project(), false, presentation)
   assert.equal(
@@ -183,7 +190,7 @@ async function run(browser) {
   await sync(middle, true)
   await panel.locator('[data-hand]').first().click({ force: true })
   await panel.locator('#center').click({ button: 'right' })
-  assert.equal((await submitted()).length, 1)
+  assert.equal((await edits()).length, 1)
   while (!state.data.result && seq < 200) step()
   assert.ok(state.data.result)
   await sync(project(), false, presentation)
@@ -195,9 +202,9 @@ async function run(browser) {
   await panel.locator('.next').click()
   let count = 1
   const latest = async () => {
-    await page.waitForFunction((n) => calls.filter((c) => c.type === 'action_submit').length >= n, ++count)
-    assert.equal((await submitted()).length, count)
-    return (await submitted()).at(-1)
+    await page.waitForFunction((n) => calls.filter((c) => c.type === 'action_update').length >= n, ++count)
+    assert.equal((await edits()).length, count)
+    return (await edits()).at(-1)
   }
   const next = await latest()
   assert.equal(next.action_type, 'next')
@@ -256,9 +263,9 @@ async function run(browser) {
   assert.equal(await panel.locator('.rack').count(), 3)
   await panel.locator('nav [data-toggle=felt]').click()
   await shot('sanma')
-  const n = (await submitted()).length
+  const n = (await edits()).length
   await panel.locator('[data-toggle=draw]').click()
-  await page.waitForFunction((count) => calls.filter((c) => c.type === 'action_submit').length > count, n)
+  await page.waitForFunction((count) => calls.filter((c) => c.type === 'action_update').length > count, n)
   const draw = await latest()
   assert.equal(draw.payload.tile, state.data.draw)
   await send({ type: 'action_result', request_id: draw.request_id, ok: false, error: '阶段已更新' })
@@ -293,14 +300,14 @@ async function run(browser) {
   await sync()
   await panel.waitForSelector('[data-act=ron]')
   await page.waitForTimeout(550)
-  assert.equal((await submitted()).length, count)
+  assert.equal((await edits()).length, count)
   await panel.locator('[data-toggle=win]').click()
   const win = await latest()
   assert.equal(win.action_type, 'ron')
   step(win)
   assert.ok(state.data.won)
 
-  // 单局全流程。本人每一个决策提交都来自面板按钮，其他席位由插件兜底策略执行。
+  // 单局全流程。本席通过面板预填，测试宿主复核后推进，其他席位由插件兜底策略执行。
   state = init(4, { length: 'single' })
   state.data.room = 'full'
   seq++

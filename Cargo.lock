@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "atp-riichi_mahjong"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agari",
  "plugin-sdk",
