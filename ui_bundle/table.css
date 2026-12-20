@@ -50,7 +50,8 @@ svg {
   transform: translate(-50%, -50%) scale(var(--scale, 1));
   overflow: clip;
   background:
-    linear-gradient(180deg, #01131e4a, transparent 30%, #0634361a 62%, #021b26ad),
+    radial-gradient(ellipse 59% 68% at 50% 46%, transparent 48%, #031c2880 100%),
+    linear-gradient(180deg, #01131e4a, transparent 30%, #0634361a 62%, #021b26c9),
     url(grove.png) center/cover;
 }
 body.felt #stage {
@@ -117,21 +118,22 @@ body.felt #stage {
 #counter {
   position: absolute;
   inset: -147px -164px;
-  background: linear-gradient(154deg, #697984, #293445 25%, #17222f 65%, #606274);
+  background: linear-gradient(154deg, #9caea4, #354d56 22%, #142433 65%, #677577);
   border: 5px solid #111722;
   border-radius: 36px;
   box-shadow:
     inset 0 0 0 3px #aec1c483,
     inset 0 0 0 11px #0811238a,
-    0 7px #0c1120,
-    0 13px 12px #0016239e;
+    0 5px #31424b,
+    0 10px #0b1a24,
+    0 16px 16px #001623a6;
 }
 #counter:before {
   content: '';
   position: absolute;
   inset: 16px;
   border-radius: 42px;
-  background: linear-gradient(142deg, #141b28, #293747);
+  background: linear-gradient(142deg, #223747, #0e2030 62%, #183642);
   box-shadow:
     0 0 0 3px #091322,
     inset 0 0 0 2px #8d856a;
@@ -235,7 +237,7 @@ body.felt #stage {
   right: 0;
   transform: rotate(90deg) scale(0.65);
 }
-/* 牌面裁掉图包自带的顶边，牌身及阴影始终沿屏幕下方向展开。 */
+/* 平放的牌沿屏幕下方露出象牙色牌身和青玉底层。 */
 .tile {
   width: var(--w);
   height: var(--h);
@@ -243,15 +245,16 @@ body.felt #stage {
   position: relative;
   flex: none;
   isolation: isolate;
-  background: linear-gradient(140deg, #fffef1 55%, #e4dfd2);
-  border: 2px solid #333940;
-  border-radius: calc(var(--w) * 0.113);
+  background: linear-gradient(145deg, #fff 2%, #fffdf0 45%, #f3ebd9 91%, #dfd5bd);
+  border: 1.5px solid #716854;
+  border-radius: calc(var(--w) * 0.125);
   box-shadow:
-    inset 0 2px 1px #fff,
-    inset 0 -2px 2px #8e8a82,
-    var(--dx, 0px) var(--dy, 6px) 0 -1px #b4b0a3,
-    var(--x2, 0px) var(--y2, 10px) 0 -1px #192534,
-    var(--x2, 0px) var(--y2, 10px) 7px #06161dc4;
+    inset 0 0 0 2px #fffdf3,
+    inset 0 0 5px 2px #b09a7345,
+    var(--dx, 0px) var(--dy, 6px) #c1b699,
+    var(--x2, 0px) var(--y2, 10px) #104449,
+    var(--x2, 0px) var(--y2, 10px) 2px 1px #031e24,
+    var(--x2, 0px) var(--y2, 10px) 8px 2px #02121bb3;
 }
 .tile i {
   position: absolute;
@@ -376,52 +379,177 @@ body.felt #stage {
 }
 .rack {
   position: absolute;
-  gap: 26px;
+  gap: 14px;
   --w: 46px;
   --h: 63px;
-  --dy: -7px;
-  --y2: -11px;
+  --depth: 32px;
 }
 .rack2 {
-  top: 51px;
+  top: 83px;
   left: 50%;
+  align-items: center;
   transform: translate(-50%, -50%) rotate(180deg);
-  --dy: 7px;
-  --y2: 11px;
+  --dy: -7px;
+  --y2: -11px;
+  --rise-x: 0;
+  --rise-y: .86;
+  --depth: 24px;
 }
 .rack1,
 .rack3 {
-  top: 492px;
-  left: 1610px;
-  transform: translate(-50%, -50%) rotate(-101deg);
-  --dy: 8px;
-  --y2: 13px;
-  --dx: 0px;
-  --x2: 0px;
+  top: 518px;
+  left: 1594px;
+  transform: translate(-50%, -50%) perspective(2200px) rotate(-101deg) rotateY(14deg);
+  --dy: 0px;
+  --y2: 0px;
+  --dx: -7px;
+  --x2: -11px;
+  --rise-x: .66;
+  --rise-y: .65;
 }
 .rack3 {
-  left: 310px;
-  transform: translate(-50%, -50%) rotate(101deg);
-  --dy: 8px;
-  --y2: 13px;
-  --dx: 0px;
-  --x2: 0px;
+  left: 326px;
+  transform: translate(-50%, -50%) perspective(2200px) rotate(101deg) rotateY(-14deg);
+  --dx: 7px;
+  --x2: 11px;
+  --rise-x: -.66;
+}
+/* 右侧暗牌向副露方向伸展，要空出牌顶的投影宽度。 */
+.rack1 .concealed:has(.back):has(+ .meld) {
+  margin-right: 48px;
+}
+.rack3:has(.meld) {
+  left: 351px;
+}
+/* 暗手的局部坐标中，X 沿牌列，Y 指向持牌者，Z 是离桌高度。
+   各面共用同一投影，整排再随座位旋转。副露、摊牌和指示牌仍平放。 */
+.rack:not(.rack0) .concealed:has(.back) {
+  border-radius: 5px;
+  box-shadow:
+    0 -3px 6px 2px #02151dbf,
+    0 -10px 18px 5px #02172091;
+}
+.rack:not(.rack0) .concealed .back {
+  --project: matrix3d(1,0,0,0, 0,1,0,0, var(--rise-x),var(--rise-y),1,0, 0,0,0,1);
+  height: var(--depth);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.rack:not(.rack0) .concealed .back i {
+  inset: 0;
+  height: var(--h);
+  transform-origin: 0 0;
+  transform: var(--project) rotateX(90deg);
+  border-radius: 5px;
+  background:
+    linear-gradient(120deg, transparent 45%, #9ae4ed1c 62%, transparent 77%),
+    linear-gradient(#061224, #123950 80%, #346079);
+  box-shadow:
+    inset 0 0 0 2px #071526,
+    inset 0 0 0 3px #d5b379b3,
+    inset 0 -5px 4px #b8faff55,
+    inset 0 5px 9px #0008;
+}
+.rack:not(.rack0) .concealed .back img {
+  /* 斜视缩小后仍保留细线。 */
+  inset: -36% -40%;
+  width: 180%;
+  height: 172%;
+  transform: rotate(180deg) scale(.465);
+}
+.rack:not(.rack0) .concealed .back:before,
+.rack1 .concealed .back:first-child:after,
+.rack3 .concealed .back:last-child:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  transform-origin: 0 0;
+  box-shadow:
+    inset 0 0 0 1.5px #3e392b99,
+    inset 0 0 4px 2px #9d907680;
+}
+/* 顶面带一条与牌背连为一体的釉色边。 */
+.rack:not(.rack0) .concealed .back:before {
+  transform: var(--project) translateZ(calc(var(--h) - 1px));
+  background: linear-gradient(#113349, #38637b 21%, #fff 23%, #fffbee 50%, #e0d6bf);
+  z-index: 1;
+}
+/* 牌列中只有靠近视点的一端能看到侧面。 */
+.rack1 .concealed .back:first-child:after,
+.rack3 .concealed .back:last-child:after {
+  width: var(--h);
+  transform: var(--project) rotateY(-90deg);
+  background:
+    linear-gradient(#082237 18%, #0003 22%, transparent 32%),
+    linear-gradient(90deg, #716957, #c6baa0 65%, #eee4d1);
+}
+.rack3 .concealed .back:last-child:after {
+  left: calc(100% - 1px);
 }
 .rack .meld {
   --w: 41px;
   --h: 55px;
 }
+.rack2 .meld {
+  --w: 38px;
+  --h: 50px;
+  margin-top: 66px;
+}
+.rack1 .meld > :first-child {
+  z-index: 3;
+}
+.rack1 .meld > :nth-child(2) {
+  z-index: 2;
+}
+.rack1 .meld > :nth-child(3) {
+  z-index: 1;
+}
 .rack0 {
   left: 50%;
-  bottom: 23px;
+  bottom: 11px;
+  gap: 26px;
   transform: translateX(-50%);
   --w: 98px;
-  --h: 138px;
-  --dy: 8px;
-  --y2: 15px;
+  --h: 130px;
+  --dy: 9px;
+  --y2: 16px;
 }
 .rack0 .concealed {
   margin-right: 12px;
+  border-radius: 12px;
+  box-shadow: 0 5px 32px 8px #000e18b0;
+}
+.rack0 .concealed:not(:has([data-hand])),
+.rack0 .meld {
+  margin-bottom: 21px;
+}
+/* 近景用独立的侧壁衔接弧形牌面，抬牌时整块一起移动。 */
+.rack0 [data-hand] {
+  --face: linear-gradient(140deg, #fff 4%, #fffef4 42%, #faf4e1 83%, #e4d7bb);
+  height: calc(var(--h) + 21px);
+  border: 0;
+  background:
+    linear-gradient(90deg, #151c2177, #fff3 8%, transparent 22% 80%, #33271542 96%, #0118209e),
+    linear-gradient(to top, #03242b, #0c4c51 6px, #428584 8px, #95886d 9px, #d6ccb3 17px, #ad9d80 24px);
+  box-shadow: inset 0 -1px 2px #001b23, 0 4px 8px #001721;
+}
+.rack0 [data-hand]:before {
+  content: '';
+  position: absolute;
+  inset: 0 0 21px;
+  background: var(--face);
+  border: 2px solid #857e6f;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 3px 2px #fff,
+    inset 0 -3px 2px #bfb69d,
+    inset 3px 0 4px #fffbec,
+    inset -3px 0 5px #b09f7d63;
+}
+.rack0 [data-hand] i {
+  inset: 7px 6px 29px;
 }
 .rack0 .meld {
   --w: 68px;
@@ -448,23 +576,28 @@ body.felt #stage {
 }
 [data-hand]:not([aria-disabled='true']):hover {
   transform: translateY(-16px);
+  z-index: 1;
 }
-[data-hand].selected,
-[data-hand].selected:hover {
+.rack0 [data-hand].match,
+.rack0 [data-hand].candidate {
+  --face: linear-gradient(135deg, #fffce1, #ffe594);
+}
+.rack0 [data-hand].selected,
+.rack0 [data-hand].selected:hover {
   transform: translateY(-34px);
-  background: #ffecad;
-  box-shadow:
-    0 8px #d3a94f,
-    0 14px #4c472d,
-    0 0 28px 9px #ffcc53;
+  z-index: 2;
+  --face: linear-gradient(145deg, #fffad5, #ffda7c);
+  filter: drop-shadow(0 0 15px #ffcc53);
+  outline: 4px solid #ffc84b;
+  outline-offset: -4px;
 }
 [data-hand]:after {
   content: '';
   position: absolute;
-  inset: 0 0 -15px;
+  inset: 0 0 -17px;
 }
 [data-hand].selected:after {
-  bottom: -48px;
+  bottom: -35px;
 }
 /* 风徽、牌局信息和快捷键。 */
 .seat {
@@ -497,12 +630,13 @@ body.felt #stage {
   text-align: center;
   width: 98px;
   height: 98px;
-  background: radial-gradient(#274458, #081626);
+  background: radial-gradient(at 37% 22%, #385b68, #10283a 58%, #061625);
   border: 3px solid #f5d082;
   border-radius: 50%;
   outline: 2px solid #a07742;
   outline-offset: 5px;
   box-shadow:
+    0 5px 0 1px #553e21,
     inset 0 0 0 5px #0b1424,
     inset 0 0 0 7px #c5a66599;
   text-shadow: 0 2px 3px #000;
@@ -511,7 +645,7 @@ body.felt #stage {
   box-shadow:
     0 0 25px 9px #71ffe1,
     inset 0 0 0 6px #102438;
-  background: radial-gradient(#3da18b, #114255);
+  background: radial-gradient(at 37% 22%, #4dbca3, #11515a 65%, #102d40);
   outline-color: #8affdc;
 }
 .nickname,
@@ -526,17 +660,25 @@ body.felt #stage {
   text-shadow: 0 2px 3px #00101b;
 }
 .nickname {
+  min-width: 128px;
   max-width: 210px;
+  padding: 5px 20px;
+  border: 1px solid #dcb979b3;
+  border-radius: 26px;
+  background: linear-gradient(#163447f5, #071927f5);
+  box-shadow: inset 0 2px 2px #9de8e522, 0 4px 8px #02132066;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .tags {
   display: flex;
+  margin-top: 5px;
   gap: 8px;
 }
 .tags b {
-  background: #88251e;
+  background: linear-gradient(#bd4335, #801c1a);
+  border-radius: 7px;
   padding: 1px 11px;
   font-size: 23px;
   border-bottom: 2px solid var(--gold);
@@ -546,10 +688,11 @@ body.felt #stage {
   left: 22px;
   top: 22px;
   width: 324px;
-  background: linear-gradient(150deg, #1f3548ed, #061427ee);
-  border: 3px solid #d0ae72;
+  background: linear-gradient(150deg, #1a3c4cf5, #081824f5);
+  border: 2px solid #d0ae72;
   box-shadow:
-    inset 0 0 0 5px #060f1d,
+    inset 0 0 0 4px #060f1d,
+    inset 0 0 0 5px #d0ae7266,
     0 6px 13px #0006;
   border-radius: 18px;
 }
@@ -592,6 +735,7 @@ body.felt #stage {
 }
 .mode {
   position: absolute;
+  left: 0;
   width: 88%;
   color: var(--gold);
   font-size: 29px;
@@ -629,8 +773,9 @@ nav button,
   left: 20px;
   display: grid;
   width: 183px;
-  background: #051726dc;
-  border: 2px solid #c59f69;
+  background: linear-gradient(155deg, #173748ed, #061724f2);
+  border: 2px solid #c9ac76;
+  box-shadow: inset 0 0 0 4px #07172499, 0 7px 13px #00101a80;
   border-radius: 16px;
   padding: 2px 12px;
 }
@@ -666,7 +811,7 @@ button[aria-pressed] i:before {
   display: block;
 }
 button[aria-pressed='true'] i {
-  background: #169887;
+  background: linear-gradient(#16b59e, #07796f);
 }
 button[aria-pressed='true'] i:before {
   margin-left: auto;
@@ -675,7 +820,7 @@ button[aria-pressed='true'] i:before {
 #operations {
   position: absolute;
   bottom: 194px;
-  right: 240px;
+  right: 355px;
   max-width: 1030px;
   text-align: right;
   pointer-events: none;

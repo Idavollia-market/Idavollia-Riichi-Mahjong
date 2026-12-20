@@ -98,6 +98,24 @@ async function run(browser) {
     })
   }
   const shot = async (name) => page.screenshot({ path: qa + '/' + name + '.png' })
+  // 暗牌的牌背应高于落脚处。牌背的实际投影也要留在舞台内。
+  const checkStanding = async (opponents) => {
+    const racks = await panel.locator('.rack:not(.rack0)').evaluateAll((items) => {
+      const stage = document.querySelector('#stage').getBoundingClientRect()
+      return items.map((rack) => {
+        const tiles = [...rack.querySelectorAll('.concealed .back')]
+        return tiles.length > 0 && tiles.every((tile) => {
+          const foot = tile.getBoundingClientRect()
+          const back = tile.querySelector('i').getBoundingClientRect()
+          return back.top < foot.top - foot.height / 3 &&
+            back.left >= stage.left && back.right <= stage.right &&
+            back.top >= stage.top && back.bottom <= stage.bottom
+        })
+      })
+    })
+    assert.equal(racks.length, opponents)
+    assert.ok(racks.every(Boolean), '对手暗牌未立起或超出舞台')
+  }
   const edits = () => page.evaluate(() => calls.filter((c) => c.type === 'action_update'))
   await page.waitForFunction(() => calls.find((c) => c.type === 'ready'))
   if (process.env.NATIVE_VIEW) {
@@ -184,6 +202,7 @@ async function run(browser) {
     await sync(middle)
     await page.waitForTimeout(100)
     await shot('table-' + width)
+    await checkStanding(3)
     const boxes = await panel
       .locator('.rack,.river,#dora,.switches,nav')
       .evaluateAll((items) => items.map((el) => el.getBoundingClientRect().toJSON()))
@@ -204,6 +223,9 @@ async function run(browser) {
   stress.private_state.hand = [30, 31]
   await sync(stress)
   await shot('extreme')
+  const stacked = await panel.locator('.rack2 .stacked').first().boundingBox()
+  const river = await panel.locator('.r2').boundingBox()
+  assert.ok(stacked.y + stacked.height <= river.y, '加杠挡住对家牌河')
   const spec = project({ viewer_id: 'p0', access: 'spectator' })
   assert.equal(spec.private_state, null)
   assert.deepEqual(spec.allowed_actions, [])
@@ -287,6 +309,8 @@ async function run(browser) {
   seq++
   await sync()
   assert.equal(await panel.locator('.rack').count(), 3)
+  await checkStanding(2)
+  await shot('sanma-grove')
   await panel.locator('nav [data-toggle=felt]').click()
   await shot('sanma')
   const n = (await edits()).length

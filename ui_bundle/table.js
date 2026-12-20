@@ -177,10 +177,12 @@
               riichi = k + 1 === row.reach,
               taken = row.called.includes(k + 1)
             const latest = i === pub.turn && pub.offered === t && k === row.river.length - 1 && !taken
+            // 右家和对家的牌河从近往远排，让近处的牌挡住后排的侧壁。
+            const layer = d === 1 ? 6 - j : d === 2 ? rows - start / 6 : 0
             return tile(
               t,
               [riichi ? 'side reach' : '', taken ? 'called' : '', latest ? 'latest' : ''].join(' '),
-              `data-instance-id="river-${i}-${k}"`,
+              `data-instance-id="river-${i}-${k}" style="z-index:${layer}"`,
               `${row.wind}家 第${k + 1}打 · ${name(t)}${riichi ? ' 立直' : ''}${taken ? ' 已被鸣走' : ''}`,
             )
           })
