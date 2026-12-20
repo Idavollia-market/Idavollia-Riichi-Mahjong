@@ -104,7 +104,7 @@ fn allowed(acts: &[Act], hints: &BTreeMap<T, WaitHint>) -> Vec<AllowedAction> {
             label.push_str(&format!(" · {hint}"));
         }
         if let Discard(t) = a {
-            tiles.push(*t)
+            tiles.push(json!({"const": t, "title": name(*t)}))
         } else {
             out.push(AllowedAction {
                 action_type,
@@ -114,7 +114,14 @@ fn allowed(acts: &[Act], hints: &BTreeMap<T, WaitHint>) -> Vec<AllowedAction> {
         }
     }
     if !tiles.is_empty() {
-        out.push(AllowedAction{action_type:"discard".into(),label:"打牌".into(),payload_schema:json!({"type":"object","required":["tile"],"additionalProperties":false,"properties":{"tile":{"title":"舍牌","type":"integer","enum":tiles}}})})
+        out.push(AllowedAction {
+            action_type: "discard".into(),
+            label: "打牌".into(),
+            payload_schema: json!({
+                "type": "object", "required": ["tile"], "additionalProperties": false,
+                "properties": {"tile": {"title": "舍牌", "type": "integer", "oneOf": tiles}}
+            }),
+        })
     }
     out
 }
@@ -293,16 +300,13 @@ impl AtpPlugin for Riichi {
         let start = if n == 3 { 35000 } else { 25000 };
         let mut points = [0; 4];
         points[..n].fill(start);
+        let (options, limit) = read_room_config(&input.config, n)?;
         let mut g = Game {
-            options: serde_json::from_value(input.config.clone()).unwrap_or_default(),
+            options,
             room: input.room_id,
             seats,
             points,
-            limit: match input.config["length"].as_str() {
-                Some("east") => n,
-                Some("south") => n * 2,
-                _ => 1,
-            },
+            limit,
             ..Default::default()
         };
         g.deal(rng);

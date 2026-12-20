@@ -15,12 +15,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let qa = std::path::Path::new("target/qa").join(format!("native-{nonce}"));
     fs::create_dir_all(&qa)?;
     let mut manager = PluginManager::open_in_memory(qa.join("plugins"))?;
-    let plugin = manager.install_validated_file("dist/riichi_mahjong-0.2.3.atp")?;
+    let archive = std::env::args().nth(1).expect("请指定待验收的 .atp 文件");
+    let plugin = manager.install_validated_file(&archive)?;
     assert!(plugin.enabled);
     assert!(plugin.manifest.capabilities.guest_install_required);
     let files = plugin.sandbox_files()?;
     for path in [
         "index.html",
+        "actions.js",
+        "draft.js",
         "table.css",
         "motion.js",
         "table.js",

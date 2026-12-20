@@ -293,6 +293,40 @@ impl Default for Options {
     }
 }
 
+/// 读取本局房规。缺省字段沿用默认值，类型或对局长度非法时拒绝开局。
+fn read_room_config(config: &Value, seats: usize) -> Result<(Options, usize), AbiError> {
+    let object = match config {
+        Value::Null => None,
+        Value::Object(map) => Some(map),
+        _ => return Err(AbiError::new("config", "开局配置须为对象")),
+    };
+    let length = match object.and_then(|map| map.get("length")) {
+        None | Some(Value::Null) => "single",
+        Some(Value::String(value)) if matches!(value.as_str(), "single" | "east" | "south") => {
+            value.as_str()
+        }
+        _ => {
+            return Err(AbiError::new("config", "对局长度须为一局、东风战或半庄"));
+        }
+    };
+    let mut rest = config.clone();
+    if let Some(map) = rest.as_object_mut() {
+        map.remove("length");
+    }
+    let options = if rest.is_null() || rest.as_object().is_some_and(|map| map.is_empty()) {
+        Options::default()
+    } else {
+        serde_json::from_value(rest)
+            .map_err(|error| AbiError::new("config", format!("房规无法解析：{error}")))?
+    };
+    let limit = match length {
+        "east" => seats,
+        "south" => seats * 2,
+        _ => 1,
+    };
+    Ok((options, limit))
+}
+
 /// 只记录已经成立的和牌。尚未完成的多家荣和询问不可提前摊牌。
 #[derive(Serialize, Deserialize)]
 struct Win {

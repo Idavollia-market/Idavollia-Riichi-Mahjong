@@ -8,77 +8,92 @@
       "oneOf": [
         {
           "const": "single",
-          "title": "一局"
+          "title": "一局",
+          "description": "仅打一局，适合快速体验。"
         },
         {
           "const": "east",
-          "title": "东风战"
+          "title": "东风战",
+          "description": "以东场为基本赛程。"
         },
         {
           "const": "south",
-          "title": "半庄"
+          "title": "半庄",
+          "description": "依次进行东场和南场。"
         }
       ]
     },
     "nine": {
       "type": "boolean",
       "title": "九种九牌",
-      "default": true
+      "default": true,
+      "description": "首巡摸牌后有至少九种不同的幺九牌时，可申请流局。"
     },
     "winds": {
       "type": "boolean",
       "title": "四风连打",
-      "default": true
+      "default": true,
+      "description": "四人首巡打出相同风牌且无人鸣牌时流局。"
     },
     "four_kans": {
       "type": "boolean",
       "title": "四杠散了",
-      "default": true
+      "default": true,
+      "description": "由多人合计开出四杠时触发途中流局。"
     },
     "all_reach": {
       "type": "boolean",
       "title": "全员立直流局",
-      "default": true
+      "default": true,
+      "description": "所有人均立直后流局。"
     },
     "nagashi": {
       "type": "boolean",
       "title": "流局满贯",
-      "default": true
+      "default": true,
+      "description": "荒牌时，若所有弃牌均为幺九牌且未被鸣走，可按满贯结算。"
     },
     "pao": {
       "type": "boolean",
       "title": "包牌责任支付",
-      "default": true
+      "default": true,
+      "description": "促成特定役满的玩家承担相应支付责任。"
     },
     "kokushi_rob": {
       "type": "boolean",
       "title": "国士无双抢暗杠",
-      "default": true
+      "default": true,
+      "description": "以国士无双和牌时，可抢他人的暗杠。"
     },
     "multi_ron": {
       "type": "boolean",
       "title": "允许多人荣和（关闭为头跳）",
-      "default": false
+      "default": false,
+      "description": "开启后同一张弃牌可让多人和牌。关闭时优先结算顺位最近的一家。"
     },
     "triple_draw": {
       "type": "boolean",
       "title": "三家和了流局",
-      "default": false
+      "default": false,
+      "description": "同一张弃牌被三家宣告荣和时按流局处理。"
     },
     "extend": {
       "type": "boolean",
       "title": "延长战（东入南、南入西）",
-      "default": false
+      "default": false,
+      "description": "正常赛程结束仍未达到目标点数时，继续到下一场。"
     },
     "bust": {
       "type": "boolean",
       "title": "飞人（负分结束）",
-      "default": true
+      "default": true,
+      "description": "有玩家点数变为负数时提前结束整场对局。"
     },
     "agari_yame": {
       "type": "boolean",
       "title": "终局止和（末局庄家首位和牌结束）",
-      "default": false
+      "default": false,
+      "description": "末局庄家和牌并排名第一时结束对局。"
     }
   },
   "additionalProperties": false,

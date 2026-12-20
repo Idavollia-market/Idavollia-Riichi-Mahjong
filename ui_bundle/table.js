@@ -10,7 +10,6 @@
     win: false,
     skip: false,
     draw: false,
-    quick: false,
     felt: false,
     sound: true,
     reduced: false,
@@ -21,7 +20,6 @@
     win: '预选和牌',
     skip: '预选过牌',
     draw: '预选摸切',
-    quick: '单击预填',
     felt: '绿绒桌布',
     sound: '牌桌音效',
     reduced: '减少动态效果',
@@ -80,6 +78,7 @@
     mine,
     readOnly,
     actions = new Map(),
+    discards = new Set(),
     syncKey
   let selected = -1,
     reach = false,
@@ -116,7 +115,6 @@
     toast(message)
   })
   const playable = () => !readOnly && mine && !draft.busy
-  const discards = () => actions.get('discard')?.payload_schema?.properties?.tile?.enum || []
   const length = () => (pub.mode === 1 ? '一局战' : pub.mode === pub.seats ? '东风战' : '半庄战')
   function resize() {
     const width = innerWidth
@@ -127,7 +125,7 @@
   function toast(text) {
     clearTimeout(alertTimer)
     $('#notice').textContent = text
-    alertTimer = setTimeout(() => ($('#notice').textContent = ''), 3000)
+    if (text) alertTimer = setTimeout(() => ($('#notice').textContent = ''), 3000)
   }
   function tile(t, cls = '', attrs = '', title = name(t)) {
     const back = t == null,
@@ -212,7 +210,7 @@
         .map((t, j) => {
           const draw = j === ordered.length - 1 && mine.draw != null
           const candidate = actions.has('reach_' + t)
-          const ok = reach ? candidate : discards().includes(t)
+          const ok = reach ? candidate : discards.has(t)
           const tip = discardHint(t)
           return tile(
             t,
@@ -220,7 +218,7 @@
               draw ? 'drawn' : '',
               reach && candidate ? 'candidate' : '',
               selected === j ? 'selected' : '',
-              (reach || discards().length) && !ok ? 'muted' : '',
+              (reach || discards.size) && !ok ? 'muted' : '',
             ].join(' '),
             `data-hand="${j}" ${ok && playable() ? '' : 'aria-disabled="true"'}`,
             (draw ? '摸入 · ' : '') + name(t) + (tip ? ' · 打后' + tip : ''),
@@ -277,12 +275,8 @@
       if (!readOnly && mine && (mine.wait.length || mine.furiten))
         msg = (mine.furiten ? '振听' : '听牌') + ' ' + mine.wait.map(name).join(' ')
       if (view.phase === 'claim' && actions.size) msg = pub.note
-      if (selected >= 0) {
-        const tip = discardHint(ordered[selected])
-        msg = '再点预填舍牌 ' + name(ordered[selected]) + (tip ? ' · ' + tip : '')
-      }
+      if (selected >= 0) msg = discardHint(ordered[selected])
     }
-    if (draft.state.ready && !draft.busy) msg = '已预填，请在行动浮条确认或取消'
     if (readOnly && mine) msg = '只读 · 席位复盘'
     bar.classList.toggle('combinations', !!group)
     bar.innerHTML = `<div class="hint">${esc(msg)}</div><div class="buttons">${html}</div>`
@@ -343,9 +337,9 @@
           : '本局结算'
         : '房间规则'
     const content = settings
-      ? `<div class="options">${['quick', 'sound', 'felt', 'reduced'].map(toggle).join('')}</div>
+      ? `<div class="options">${['sound', 'felt', 'reduced'].map(toggle).join('')}</div>
       <button data-command="speed">演出速度 × ${opt.speed}</button>
-      <p>点牌选中，再点预填。右键预填过牌，Esc 清除本地选择。所有行动（含预选）均在底部浮条确认或取消。关闭理牌时保留新牌的摸入顺序。</p>`
+      <p>单击选牌，点其他牌可改选。右键选择过牌。所有行动（含预选）均在底部浮条确认或取消。关闭理牌时保留新牌的摸入顺序。</p>`
       : result
         ? resultBody()
         : `<h3>${length()}　${pub.options.multi_ron ? '多人荣和' : '头跳'}</h3>
@@ -397,7 +391,7 @@
   }
   function submit(type, payload = null) {
     if (!playable() || !actions.has(type) || !Number.isSafeInteger(view.phase_seq)) return
-    if (type === 'discard' && !discards().includes(payload?.tile)) return
+    if (type === 'discard' && !discards.has(payload?.tile)) return
     clearTimeout(timer)
     Motion.stop()
     draft.update(type, payload)
@@ -411,7 +405,7 @@
       win ||
       (opt.skip && actions.has('pass')
         ? 'pass'
-        : opt.draw && mine.draw != null && discards().includes(mine.draw)
+        : opt.draw && mine.draw != null && discards.has(mine.draw)
           ? 'discard'
           : null)
     if (type) timer = setTimeout(() => submit(type, type === 'discard' ? { tile: mine.draw } : null), 440)
@@ -457,6 +451,8 @@
     focus = mine?.seat ?? focus % pub.seats
     readOnly = data.read_only !== false || !mine
     actions = new Map((readOnly ? [] : view.allowed_actions).map((a) => [a.action_type, a]))
+    const choices = actions.get('discard')?.payload_schema?.properties?.tile?.oneOf
+    discards = new Set(choices?.map((choice) => choice.const))
     selected = -1
     group = ''
     reach = false
@@ -469,9 +465,13 @@
     auto()
   }
   function cancel() {
-    dialog = group = ''
-    reach = false
-    selected = -1
+    if (dialog) dialog = ''
+    else if (!draft.busy) {
+      draft.cancel()
+      group = ''
+      reach = false
+      selected = -1
+    }
     render()
     auto()
   }
@@ -479,16 +479,11 @@
     const j = Number(btn.dataset.hand),
       t = ordered[j]
     if (!playable() || btn.getAttribute('aria-disabled') === 'true') return
-    clearTimeout(timer)
-    if (selected === j || opt.quick) {
-      btn.classList.add('selected')
-      if (reach) submit('reach_' + t)
-      else submit('discard', { tile: t })
-      return
-    }
     selected = j
     table.querySelectorAll('[data-hand]').forEach((b) => b.classList.toggle('selected', b === btn))
     operationBar()
+    if (reach) submit('reach_' + t)
+    else submit('discard', { tile: t })
   }
   stage.addEventListener('pointerdown', () => {
     Motion.stop()
@@ -509,8 +504,9 @@
     if (a.toggle) {
       opt[a.toggle] = !opt[a.toggle]
       if (a.toggle === 'sort') {
-        selected = -1
+        const chosen = ordered[selected]
         updateOrder(false)
+        if (ordered[selected] !== chosen) selected = ordered.indexOf(chosen)
       }
       if (a.toggle === 'sound' && opt.sound) Motion.unlock()
     }

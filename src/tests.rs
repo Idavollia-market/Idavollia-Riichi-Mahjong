@@ -752,3 +752,60 @@ fn hidden_opponent_tiles_cannot_change_another_projection() {
         );
     }
 }
+
+#[test]
+fn rejects_invalid_room_config() {
+    let players = (1..=4)
+        .map(|n| RoomPlayer {
+            id: format!("p{n}"),
+            seat_no: n,
+            display_name: format!("玩家{n}"),
+            player_type: PlayerType::LocalHuman,
+        })
+        .collect::<Vec<_>>();
+    let mut rng = R(1);
+    let bad_length = Riichi.init_game(
+        InitGameInput {
+            room_id: "room".into(),
+            config: json!({"length":"west"}),
+            players: players.clone(),
+            rng_seed: 1,
+        },
+        &mut rng,
+    );
+    assert!(bad_length.is_err());
+    let bad_flag = Riichi.init_game(
+        InitGameInput {
+            room_id: "room".into(),
+            config: json!({"length":"east","nine":"yes"}),
+            players: players.clone(),
+            rng_seed: 1,
+        },
+        &mut rng,
+    );
+    assert!(bad_flag.is_err());
+    let ok = Riichi
+        .init_game(
+            InitGameInput {
+                room_id: "room".into(),
+                config: json!({"length":"east","nine":false}),
+                players,
+                rng_seed: 1,
+            },
+            &mut rng,
+        )
+        .unwrap();
+    let view = Riichi
+        .project_view(ProjectViewInput {
+            state: ok.state,
+            viewer: ViewerContext {
+                viewer_id: "p1".into(),
+                access: ViewerAccess::Player,
+                role_id: None,
+                team_id: None,
+            },
+        })
+        .unwrap();
+    assert_eq!(view.public_state["mode"], 4);
+    assert_eq!(view.public_state["options"]["nine"], false);
+}

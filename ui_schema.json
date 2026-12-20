@@ -11,13 +11,56 @@
       "component": "sandbox_panel"
     }
   ],
+  "action_dock": {
+    "surface": {
+      "background": "moon-water",
+      "background_color": "#091D2B",
+      "glass": false,
+      "radius": 28
+    },
+    "font": {
+      "family": "serif",
+      "size": 16,
+      "weight": 600,
+      "color": "#FFE6AE",
+      "shadow": "dark"
+    },
+    "button": {
+      "background_color": "#14484A",
+      "hover_background": "jade-light",
+      "pressed_background": "moon-water",
+      "layout": "icon_left",
+      "icon_size": 23,
+      "radius": 22
+    },
+    "actions": {
+      "discard": { "icon": "moon" },
+      "kita": { "icon": "t30" },
+      "tsumo": { "icon": "moon", "background_color": "#862F26" },
+      "ron": { "icon": "moon", "background_color": "#862F26" },
+      "next": { "icon": "moon" },
+      "pass": { "background_color": "#203446" }
+    },
+    "confirm": {
+      "background_color": "#F1CA82",
+      "background": "gold",
+      "hover_background": "gold-light",
+      "pressed_background": "gold",
+      "radius": 22
+    },
+    "cancel": {
+      "background_color": "#122A39",
+      "hover_background": "jade-light",
+      "radius": 22
+    }
+  },
   "rules_guide": {
     "title": "立直麻将",
     "sections": [
       {
         "heading": "青林月影",
         "paragraphs": [
-          "选中一张牌，再点一次打出。立直时先点「立直」再选高亮牌。右键过牌，齿轮可开启快捷出牌。暗色带「鸣」的舍牌已被取走，横牌为立直宣言。点击观战视角可换座。联机时请使用支持沙盒面板的客户端并安装相同版本的插件。"
+          "单击手牌选中，点其他牌可改选。立直时先点「立直」，再点一张高亮牌。右键选择过牌。所有行动均在底部浮条确认或取消。暗色带「鸣」的舍牌已被取走，横牌为立直宣言。点击观战视角可换座。联机时请使用支持沙盒面板的客户端并安装相同版本的插件。"
         ]
       },
       {
@@ -55,6 +98,11 @@
     "cover": "assets/cover.webp",
     "avatar": "assets/7z.webp",
     "images": {
+      "moon": "assets/dock/moon.svg",
+      "moon-water": "assets/dock/moon-water.svg",
+      "jade-light": "assets/dock/jade-light.svg",
+      "gold": "assets/dock/gold.svg",
+      "gold-light": "assets/dock/gold-light.svg",
       "t0": "assets/1m.webp",
       "t1": "assets/2m.webp",
       "t2": "assets/3m.webp",

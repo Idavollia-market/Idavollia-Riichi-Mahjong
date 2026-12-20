@@ -6,7 +6,7 @@ window.connectDraft = function (refresh) {
     onState(next) {
       if (readOnly) return
       state = next
-      refresh(state, next.action_type && next.ready ? '已预填，请在底部行动浮条确认' : '')
+      refresh(state, '')
     },
     onResult(result) {
       if (!latest || result.request_id !== latest) return
@@ -30,6 +30,9 @@ window.connectDraft = function (refresh) {
   return {
     get busy() { return !!state.busy },
     get state() { return state },
+    cancel() {
+      if (!readOnly && !state.busy && state.draft_id) actions.cancel()
+    },
     update(type, payload) {
       const offer = view?.allowed_actions.find(a => a.action_type === type)
       if (readOnly || state.busy || !offer || offer.payload_schema?.['x-channel']) return
