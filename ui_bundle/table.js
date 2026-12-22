@@ -12,6 +12,7 @@
     draw: false,
     felt: false,
     sound: true,
+    pause: true,
     reduced: false,
     speed: 1,
   }
@@ -22,6 +23,7 @@
     draw: '预选摸切',
     felt: '绿绒桌布',
     sound: '牌桌音效',
+    pause: '拟真停顿',
     reduced: '减少动态效果',
   }
   const rules = {
@@ -85,15 +87,41 @@
     focus = 0,
     dialog = '',
     group = '',
-    hostSpeed = 1
+    hostSpeed = 1,
+    winIndex = 0
   let timer,
     alertTimer,
     ordered = [],
-    previousRound
+    previousRound,
+    pendingDraw = null
+  const reducedMotion = () => opt.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches
+  function clearPendingDraw() {
+    if (!pendingDraw) return
+    clearTimeout(pendingDraw.timer)
+    pendingDraw = null
+  }
+  function pauseDuration() {
+    const rate = Math.min(8, Math.max(0.25, opt.speed * hostSpeed))
+    // 舍牌落定 250ms 后，常规 200–600ms，约 22% 偶发 800–1500ms 模拟有人犹豫鸣牌。
+    const gap = Math.random() < 0.22 ? 800 + Math.random() * 700 : 200 + Math.random() * 400
+    return Math.round((250 + gap) / rate)
+  }
+  function finishPendingDraw(skipMotion = false) {
+    if (!pendingDraw) return
+    const { drawCue } = pendingDraw
+    clearPendingDraw()
+    if (!view) return
+    render()
+    if (!skipMotion && drawCue) Motion.playDraw(opt, hostSpeed)
+    auto()
+  }
   const post = (data) => parent.postMessage(data, '*')
   const draft = window.connectDraft((state, message) => {
     if (!view || readOnly) return
-    if (state.busy || state.action_type) clearTimeout(timer)
+    if (state.busy || state.action_type) {
+      clearTimeout(timer)
+      clearPendingDraw()
+    }
     if (state.action_type === 'discard' && state.payload?.tile != null) {
       if (ordered[selected] !== state.payload.tile) selected = ordered.indexOf(state.payload.tile)
     } else if (!state.action_type) {
@@ -206,28 +234,33 @@
   }
   function rack(row, i, d) {
     const self = mine?.seat === i
+    const hideDraw = Boolean(pendingDraw && i === pub.turn)
     let faces
     if (self) {
-      faces = ordered
+      const visible = hideDraw && mine.draw != null ? ordered.slice(0, -1) : ordered
+      faces = visible
         .map((t, j) => {
-          const draw = j === ordered.length - 1 && mine.draw != null
+          const draw = !hideDraw && j === visible.length - 1 && mine.draw != null
           const candidate = actions.has('reach_' + t)
-          const ok = reach ? candidate : discards.has(t)
+          const ok = !hideDraw && (reach ? candidate : discards.has(t))
           const tip = discardHint(t)
           return tile(
             t,
             [
               draw ? 'drawn' : '',
-              reach && candidate ? 'candidate' : '',
-              selected === j ? 'selected' : '',
-              (reach || discards.size) && !ok ? 'muted' : '',
+              !hideDraw && reach && candidate ? 'candidate' : '',
+              !hideDraw && selected === j ? 'selected' : '',
+              !hideDraw && (reach || discards.size) && !ok ? 'muted' : '',
             ].join(' '),
             `data-hand="${j}" ${ok && playable() ? '' : 'aria-disabled="true"'}`,
             (draw ? '摸入 · ' : '') + name(t) + (tip ? ' · 打后' + tip : ''),
           )
         })
         .join('')
-    } else faces = tiles(row.shown || Array(row.count).fill(null))
+    } else {
+      const count = hideDraw ? Math.max(0, row.count - 1) : row.count
+      faces = tiles(row.shown || Array(count).fill(null))
+    }
     return `<div class="rack rack${d}" data-rack="${i}"><div class="concealed">${faces}</div>${sets(row, i)}</div>`
   }
   function indicators() {
@@ -251,7 +284,10 @@
       html = ''
     const possible = [...actions.keys()].filter((k) => k !== 'discard')
     if (pub.result) html = '<button data-command="result">查看结算</button>'
-    else if (draft.busy) msg = '行动处理中…'
+    else if (pendingDraw) {
+      if (!readOnly && mine && (mine.wait.length || mine.furiten))
+        msg = (mine.furiten ? '振听' : '听牌') + ' ' + mine.wait.map(name).join(' ')
+    } else if (draft.busy) msg = '行动处理中…'
     else if (reach) {
       const candidate = actions.get('reach_' + ordered[selected])
       msg = candidate?.label || '立直 · 请选择高亮舍牌'
@@ -283,45 +319,168 @@
     bar.classList.toggle('combinations', !!group)
     bar.innerHTML = `<div class="hint">${esc(msg)}</div><div class="buttons">${html}</div>`
   }
-  function resultBody() {
+  function rankCards() {
     const ranks = pub.players.map((p, i) => ({ ...p, i })).sort((a, b) => b.points - a.points || a.i - b.i)
-    const summary = pub.wins.length ? '' : `<p>${esc(pub.result.split(' · ').slice(0, -1).join(' · '))}</p>`
-    const wins = pub.wins
-      .map((w) => {
-        const row = pub.players[w.seat],
-          h = row.shown.slice()
-        if (w.tsumo) h.pop()
-        const fu = {
-          base: '底符',
-          menzen_ron: '门清荣和',
-          tsumo: '自摸',
-          melds: '面子',
-          pair: '雀头',
-          wait: '听型',
-        }
-        const line = Object.entries(fu)
-          .filter(([k]) => w.fu[k])
-          .map(([k, v]) => v + ' ' + w.fu[k])
-          .join('　')
-        return `<article><h3>${row.wind}家 · ${w.tsumo ? '自摸' : '荣和'}　<em>${w.level}</em></h3>
-        <div class="won">${tiles(h)}${tile(w.tile, 'drawn')}${sets(row, w.seat)}</div>
-        <p>${esc(w.details)}</p>${line ? `<small>${line}</small>` : ''}</article>`
-      })
-      .join('')
-    const list = ranks
+    const winners = new Set(pub.wins.map((w) => w.seat))
+    return ranks
       .map(
-        (
-          p,
-          j,
-        ) => `<div class="rank"><b>${j + 1}</b><span>${p.wind}　${esc(view.players[p.i].display_name)}</span>
-      <strong>${p.points}</strong><em class="${p.delta < 0 ? 'loss' : ''}">${p.delta > 0 ? '+' : ''}${p.delta}</em></div>`,
+        (p, j) => `<div class="rank ${winners.has(p.i) ? 'winner' : ''}">
+        <b>${j + 1}</b>
+        <span class="rank-name"><i class="rank-wind">${p.wind}</i>${esc(view.players[p.i].display_name)}</span>
+        <strong>${p.points}</strong>
+        <em class="${p.delta < 0 ? 'loss' : p.delta > 0 ? 'gain' : ''}">${p.delta > 0 ? '+' : ''}${p.delta}</em>
+      </div>`,
       )
       .join('')
+  }
+  function fuDetailText(fu) {
+    const labels = {
+      base: '底符',
+      menzen_ron: '门清荣和',
+      tsumo: '自摸',
+      melds: '面子',
+      pair: '雀头',
+      wait: '听型',
+    }
+    return Object.entries(labels)
+      .filter(([k]) => fu?.[k])
+      .map(([k, v]) => `${v} ${fu[k]}`)
+      .join(' · ')
+  }
+  function winEntries(w, row) {
+    const list = []
+    const pureYakuman = !w.counted_yakuman && Array.isArray(w.yaku) && w.yaku.some((y) => y.yakuman > 0)
+    if (Array.isArray(w.yaku) && w.yaku.length) {
+      for (const y of w.yaku) {
+        const badge =
+          y.yakuman >= 2
+            ? `<em class="yakuman">${y.yakuman}倍役满</em>`
+            : y.yakuman === 1
+              ? '<em class="yakuman">役满</em>'
+              : `<b>${y.han}</b><span>番</span>`
+        list.push({ name: y.name, badge, yakuman: y.yakuman > 0, zero: false })
+      }
+      if (!pureYakuman && w.dora) {
+        if (w.dora.regular > 0) list.push({ name: '宝牌', badge: `<b>${w.dora.regular}</b><span>番</span>` })
+        if (w.dora.aka > 0) list.push({ name: '红宝牌', badge: `<b>${w.dora.aka}</b><span>番</span>` })
+        if (w.dora.nuki > 0) list.push({ name: '拔北宝牌', badge: `<b>${w.dora.nuki}</b><span>番</span>` })
+        if (row.reach > 0)
+          list.push({
+            name: '里宝牌',
+            badge: `<b>${w.dora.ura}</b><span>番</span>`,
+            zero: w.dora.ura === 0,
+          })
+      }
+    } else if (w.details) {
+      list.push({ name: w.details.split(' · ')[0], badge: w.han ? `<b>${w.han}</b><span>番</span>` : '' })
+    }
+    return { list, pureYakuman }
+  }
+  function winBanner() {
+    const idx = Math.min(winIndex, pub.wins.length - 1)
+    const w = pub.wins[idx]
+    const row = pub.players[w.seat]
+    const h = (row.shown || []).slice()
+    if (w.tsumo) h.pop()
+    const compact = h.length + row.sets.reduce((n, m) => n + m.tiles.length, 0) >= 15
+    const doraSlots = [...pub.dora, ...Array(Math.max(0, 5 - pub.dora.length)).fill(null)].slice(0, 5)
+    const uraOpen = row.reach > 0 ? pub.ura : []
+    const uraSlots = [...uraOpen, ...Array(Math.max(0, 5 - uraOpen.length)).fill(null)].slice(0, 5)
+    const { list, pureYakuman } = winEntries(w, row)
+    const split = Math.ceil(list.length / 2)
+    const leftList = list.slice(0, split)
+    const rightList = list.slice(split)
+    const renderYaku = (items, offset) =>
+      items
+        .map(
+          (item, k) => `<div class="yaku-row ${item.yakuman ? 'is-yakuman' : ''} ${item.zero ? 'is-zero' : ''}" style="--idx:${offset + k}">
+            <span class="yaku-name">${esc(item.name)}</span>
+            <span class="han-pill">${item.badge}</span>
+          </div>`,
+        )
+        .join('')
+    const fuLine = pureYakuman ? '' : fuDetailText(w.fu)
+    const totalYakuman = pureYakuman ? w.yaku.reduce((sum, y) => sum + (y.yakuman || 0), 0) : 0
+    const sealInner = pureYakuman
+      ? `<div class="seal-yakuman">${totalYakuman >= 2 ? `${totalYakuman}倍<br>役满` : '役满'}</div>`
+      : `<div class="seal-han"><b>${w.han || ''}</b><span>番</span></div>${w.fu_total ? `<div class="seal-fu">${w.fu_total}符</div>` : ''}`
+    let splitText = ''
+    if (w.tsumo && w.from_non_dealer != null) {
+      if (w.from_dealer != null) splitText = `亲 ${w.from_dealer} ／ 闲 ${w.from_non_dealer}`
+      else splitText = `${w.from_non_dealer} ALL`
+    }
+    const tabs =
+      pub.wins.length > 1
+        ? `<div class="win-tabs" role="tablist">${pub.wins
+            .map((item, k) => {
+              const p = pub.players[item.seat]
+              return `<button role="tab" aria-selected="${k === idx}" data-win="${k}">${k + 1}/${pub.wins.length} ${p.wind}家 · ${esc(view.players[item.seat].display_name)}</button>`
+            })
+            .join('')}</div>`
+        : ''
+    const title = view.phase === 'finished' ? '终局和牌结算' : '本局和牌结算'
+    const points = w.points || Number((w.details.match(/(\d+)点/) || [])[1] || 0)
+    return `<div class="veil win-veil"><section class="win-banner" role="dialog" aria-label="${title}">
+      <div class="win-slab" aria-hidden="true">
+        <svg class="win-watermark" viewBox="0 0 320 320"><g>
+          <circle cx="160" cy="160" r="128"/><circle cx="160" cy="160" r="96"/>
+          <path d="M160 32 Q196 104 160 160 Q124 104 160 32 Z"/>
+          <path d="M288 160 Q216 196 160 160 Q216 124 288 160 Z"/>
+          <path d="M160 288 Q124 216 160 160 Q196 216 160 288 Z"/>
+          <path d="M32 160 Q104 124 160 160 Q104 196 32 160 Z"/>
+          <path d="M70 70 Q138 102 160 160 Q102 138 70 70 Z"/>
+          <path d="M250 70 Q218 138 160 160 Q182 102 250 70 Z"/>
+          <path d="M250 250 Q182 218 160 160 Q218 182 250 250 Z"/>
+          <path d="M70 250 Q102 182 160 160 Q138 218 70 250 Z"/>
+        </g></svg>
+      </div>
+      <div class="win-inner">
+        <header class="win-head">
+          <div class="win-who">
+            <span class="win-wind">${row.wind}</span>
+            <strong class="win-nick">${esc(view.players[w.seat].display_name)}</strong>
+            <span class="win-way">${w.tsumo ? '自摸' : '荣和'}</span>
+            ${w.pao ? `<span class="win-pao">${esc(w.pao)}</span>` : ''}
+            ${view.phase === 'finished' ? '<span class="win-final-tag">终局</span>' : ''}
+          </div>
+          ${tabs}
+          <button class="win-close" aria-label="关闭" data-command="cancel">${icon('close')}</button>
+        </header>
+        <div class="win-hand-row ${compact ? 'compact' : ''}">
+          <div class="won">${tiles(h)}<span class="win-tile-wrap">${tile(w.tile, 'drawn')}<em class="win-stamp">和</em></span>${sets(row, w.seat)}</div>
+        </div>
+        <div class="win-dora-row">
+          <div class="dora-group"><span class="dora-label">宝牌</span><div class="dora-slots">${tiles(doraSlots)}</div></div>
+          <div class="dora-group ${row.reach > 0 ? '' : 'is-hidden-ura'}"><span class="dora-label">里宝牌</span><div class="dora-slots">${tiles(uraSlots)}</div></div>
+        </div>
+        <div class="win-score-grid ${list.length > 8 ? 'dense' : ''}">
+          <div class="yaku-col left">${renderYaku(leftList, 0)}</div>
+          <div class="win-seal-col">
+            <div class="han-seal ${pureYakuman ? 'is-yakuman' : ''}">${sealInner}</div>
+            ${fuLine ? `<div class="fu-breakdown">${esc(fuLine)}</div>` : ''}
+          </div>
+          <div class="yaku-col right">${renderYaku(rightList, leftList.length)}</div>
+        </div>
+        <div class="win-payout-bar">
+          ${w.level ? `<strong class="win-level">${esc(w.level)}</strong>` : ''}
+          <div class="win-points-wrap">
+            <strong class="win-points">${points}<span>点</span></strong>
+            ${splitText ? `<small class="win-split">${esc(splitText)}</small>` : ''}
+          </div>
+        </div>
+        <footer class="win-bottom-bar">
+          <div class="win-ranks">${rankCards()}</div>
+          ${actions.has('next') ? '<button class="next" data-act="next">下一局</button>' : ''}
+        </footer>
+      </div>
+    </section></div>`
+  }
+  function resultBody() {
+    const summary = `<p>${esc(pub.result.split(' · ').slice(0, -1).join(' · '))}</p>`
     return (
       summary +
-      wins +
       `<div class="bonus">表宝 ${tiles(pub.dora)}${pub.ura.length ? '　里宝 ' + tiles(pub.ura) : ''}</div>` +
-      list
+      rankCards()
     )
   }
   function showDialog() {
@@ -331,6 +490,10 @@
     }
     const settings = dialog === 'settings',
       result = dialog === 'result'
+    if (result && pub.wins.length) {
+      overlay.innerHTML = winBanner()
+      return
+    }
     const title = settings
       ? '牌桌设置'
       : result
@@ -339,9 +502,9 @@
           : '本局结算'
         : '房间规则'
     const content = settings
-      ? `<div class="options">${['sound', 'felt', 'reduced'].map(toggle).join('')}</div>
+      ? `<div class="options">${['sound', 'felt', 'pause', 'reduced'].map(toggle).join('')}</div>
       <button data-command="speed">演出速度 × ${opt.speed}</button>
-      <p>单击选牌，点其他牌可改选。右键选择过牌。所有行动（含预选）均在底部浮条确认或取消。关闭理牌时保留新牌的摸入顺序。</p>`
+      <p>单击选牌，点其他牌可改选。右键选择过牌。所有行动（含预选）均在底部浮条确认或取消。关闭理牌时保留新牌的摸入顺序；开启拟真停顿时，无人鸣牌的切换会加入短暂随机缓冲（点击可随时跳过）。</p>`
       : result
         ? resultBody()
         : `<h3>${length()}　${pub.options.multi_ron ? '多人荣和' : '头跳'}</h3>
@@ -358,9 +521,16 @@
     let grid = '',
       scores = '',
       players = ''
+    // 鸣牌或荣和尚未确认、或正在等待拟真停顿时，灯仍停在出牌人，确认/摸牌后再切到下家。
+    const lampId = pendingDraw
+      ? view.players[pendingDraw.discardSeat]?.actor_id
+      : view.phase === 'claim'
+        ? view.players[pub.turn]?.actor_id
+        : view.active_speaker_id
+    const remaining = pendingDraw ? pub.remaining + 1 : pub.remaining
     pub.players.forEach((row, i) => {
       const d = direction(i),
-        active = view.players[i].actor_id === view.active_speaker_id
+        active = view.players[i].actor_id === lampId
       scores += counter(row, i, d, active)
       grid += river(row, i, d)
       players += seatTag(row, i, d, active) + rack(row, i, d)
@@ -369,7 +539,7 @@
     document.body.classList.toggle('still', opt.reduced)
     table.inert = !!dialog
     table.innerHTML = `<div class="plane"><div class="inlay"></div><div id="counter">${scores}
-      <div id="center"><strong>${pub.round_wind} ${pub.hand_no} 局</strong><span>余 <b>${pub.remaining}</b></span></div>
+      <div id="center"><strong>${pub.round_wind} ${pub.hand_no} 局</strong><span>余 <b>${remaining}</b></span></div>
       </div>${grid}</div>${players}${indicators()}${controls()}<div id="operations"></div>`
     operationBar()
     showDialog()
@@ -400,7 +570,7 @@
   }
   function auto() {
     clearTimeout(timer)
-    if (draft.state.action_type || !playable() || !actions.size || dialog || group || reach || selected >= 0) return
+    if (pendingDraw || draft.state.action_type || !playable() || !actions.size || dialog || group || reach || selected >= 0) return
     const win = actions.has('tsumo') ? 'tsumo' : actions.has('ron') ? 'ron' : null
     if (win && !opt.win) return
     const type =
@@ -439,6 +609,7 @@
     const reset = changedSeat || next.round_num !== previousRound || next.phase_seq !== view.phase_seq + 1
     const prev = Motion.capture()
     Motion.stop()
+    clearPendingDraw()
     clearTimeout(timer)
     toast('')
     if (changedSeat) {
@@ -458,9 +629,27 @@
     selected = -1
     group = ''
     reach = false
+    winIndex = 0
     if (changedSeat || dialog === 'result') dialog = ''
     if (pub.result) dialog = 'result'
     updateOrder(reset)
+    const cues = data.presentation?.cues || []
+    const moveCue = cues.find((c) => c.kind === 'move' && c.to?.id?.startsWith('river-'))
+    const drawCue = cues.find((c) => c.kind === 'draw')
+    const shouldPause = Boolean(
+      opt.pause && !reducedMotion() && !reset && !pub.result && moveCue && drawCue && !draft.state.action_type,
+    )
+    if (shouldPause) {
+      const discardSeat = Number(moveCue.to.id.split('-')[1])
+      pendingDraw = {
+        discardSeat,
+        drawCue,
+        timer: setTimeout(() => finishPendingDraw(false), pauseDuration()),
+      }
+      render()
+      Motion.play({ ...data.presentation, cues: cues.filter((c) => c !== drawCue) }, prev, opt, hostSpeed)
+      return
+    }
     render()
     if (data.presentation) Motion.play(data.presentation, prev, opt, hostSpeed)
     else Motion.reset()
@@ -489,6 +678,7 @@
   }
   stage.addEventListener('pointerdown', () => {
     Motion.stop()
+    if (pendingDraw) finishPendingDraw(true)
     if (opt.sound) Motion.unlock()
   })
   stage.addEventListener('click', (e) => {
@@ -503,6 +693,11 @@
       submit(a.act)
       return
     }
+    if (a.win != null) {
+      winIndex = Number(a.win)
+      showDialog()
+      return
+    }
     if (a.toggle) {
       opt[a.toggle] = !opt[a.toggle]
       if (a.toggle === 'sort') {
@@ -511,6 +706,7 @@
         if (ordered[selected] !== chosen) selected = ordered.indexOf(chosen)
       }
       if (a.toggle === 'sound' && opt.sound) Motion.unlock()
+      if ((a.toggle === 'pause' && !opt.pause) || (a.toggle === 'reduced' && opt.reduced)) finishPendingDraw(true)
     }
     if (a.group === 'reach') {
       reach = true
@@ -537,6 +733,7 @@
   })
   document.addEventListener('keydown', (e) => {
     Motion.stop()
+    if (pendingDraw) finishPendingDraw(true)
     if (view && e.key === 'Escape') cancel()
   })
   table.addEventListener('pointerover', (e) => {

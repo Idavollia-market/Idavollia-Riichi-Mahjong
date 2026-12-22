@@ -327,6 +327,22 @@ fn read_room_config(config: &Value, seats: usize) -> Result<(Options, usize), Ab
     Ok((options, limit))
 }
 
+/// 单条役种计分明细，供结算横幅逐项展示。
+#[derive(Serialize, Deserialize, Clone)]
+struct YakuItem {
+    name: String,
+    han: u8,
+    #[serde(default)]
+    yakuman: u8,
+}
+/// 各类宝牌张数明细。
+#[derive(Default, Serialize, Deserialize, Clone)]
+struct DoraSummary {
+    regular: u8,
+    aka: u8,
+    ura: u8,
+    nuki: u8,
+}
 /// 只记录已经成立的和牌。尚未完成的多家荣和询问不可提前摊牌。
 #[derive(Serialize, Deserialize)]
 struct Win {
@@ -336,6 +352,24 @@ struct Win {
     level: String,
     details: String,
     fu: Value,
+    #[serde(default)]
+    yaku: Vec<YakuItem>,
+    #[serde(default)]
+    dora: DoraSummary,
+    #[serde(default)]
+    han: u8,
+    #[serde(default)]
+    fu_total: u8,
+    #[serde(default)]
+    points: u32,
+    #[serde(default)]
+    from_dealer: Option<u32>,
+    #[serde(default)]
+    from_non_dealer: Option<u32>,
+    #[serde(default)]
+    counted_yakuman: bool,
+    #[serde(default)]
+    pao: String,
 }
 #[derive(Default, Serialize, Deserialize)]
 struct Game {
@@ -566,23 +600,57 @@ impl Game {
                 }
             }
             let (who, d) = self.settle_pao(&keys, d);
-            let ys = keys
-                .iter()
-                .zip(&y.yaku_list)
-                .map(|(k, yaku)| {
-                    let han = if ctx.is_open {
-                        yaku.han_open().unwrap_or_else(|| yaku.han())
-                    } else {
-                        yaku.han()
-                    };
-                    if yaku.is_yakuman() {
-                        view::yaku(k).into()
-                    } else {
-                        format!("{} {han}番", view::yaku(k))
+            let mut round_wind_used = false;
+            let mut yaku_items = Vec::with_capacity(y.yaku_list.len());
+            let mut text_parts = Vec::with_capacity(y.yaku_list.len());
+            for (k, yaku) in keys.iter().zip(&y.yaku_list) {
+                let han = if ctx.is_open {
+                    yaku.han_open().unwrap_or_else(|| yaku.han())
+                } else {
+                    yaku.han()
+                };
+                let label = match k.as_str() {
+                    "Yakuhai(East)" | "Yakuhai(South)" | "Yakuhai(West)" | "Yakuhai(North)" => {
+                        let wind_ch = match k.as_str() {
+                            "Yakuhai(East)" => "东",
+                            "Yakuhai(South)" => "南",
+                            "Yakuhai(West)" => "西",
+                            _ => "北",
+                        };
+                        let h = match k.as_str() {
+                            "Yakuhai(East)" => Honor::East,
+                            "Yakuhai(South)" => Honor::South,
+                            "Yakuhai(West)" => Honor::West,
+                            _ => Honor::North,
+                        };
+                        if h == ctx.round_wind && !round_wind_used {
+                            round_wind_used = true;
+                            format!("场风{wind_ch}")
+                        } else if h == ctx.seat_wind {
+                            format!("自风{wind_ch}")
+                        } else {
+                            view::yaku(k).into()
+                        }
                     }
-                })
-                .collect::<Vec<_>>()
-                .join("、");
+                    _ => view::yaku(k).into(),
+                };
+                let yakuman = if yaku.is_yakuman() {
+                    (han / 13).max(1)
+                } else {
+                    0
+                };
+                if yakuman > 0 {
+                    text_parts.push(label.clone());
+                } else {
+                    text_parts.push(format!("{label} {han}番"));
+                }
+                yaku_items.push(YakuItem {
+                    name: label,
+                    han,
+                    yakuman,
+                });
+            }
+            let ys = text_parts.join("、");
             let nuki = if y.nuki_dora > 0 {
                 format!(" 拔{}", y.nuki_dora)
             } else {
@@ -620,6 +688,20 @@ impl Game {
                         y.aka_dora,
                         y.ura_dora
                     ),
+                    yaku: yaku_items,
+                    dora: DoraSummary {
+                        regular: y.regular_dora,
+                        aka: y.aka_dora,
+                        ura: y.ura_dora,
+                        nuki: y.nuki_dora,
+                    },
+                    han: score.han,
+                    fu_total: score.fu.total,
+                    points: pay.total,
+                    from_dealer: pay.from_dealer,
+                    from_non_dealer: pay.from_non_dealer,
+                    counted_yakuman: score.is_counted_yakuman,
+                    pao: who,
                 },
             ))
         });

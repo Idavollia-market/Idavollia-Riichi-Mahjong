@@ -809,3 +809,35 @@ fn rejects_invalid_room_config() {
     assert_eq!(view.public_state["mode"], 4);
     assert_eq!(view.public_state["options"]["nine"], false);
 }
+
+#[test]
+fn structured_win_fields() {
+    // 东家立直平和 + 表宝 + 赤五 + 里宝，检验逐条番种与宝牌结构化字段。
+    let mut g = new();
+    g.dead[4] = 18; // 表宝指示牌 1索 -> 2索为宝牌
+    g.dead[5] = 0; // 里宝指示牌 1万 -> 2万为里宝
+    let p = &mut g.p[0];
+    p.hand = vec![0, 1, 2, 12, 35, 14, 20, 21, 23, 24, 25, 9, 9];
+    p.reach = 1;
+    p.refresh();
+    let (pts, _, win) = g.score(0, 19, false).unwrap();
+    assert_eq!(win.points, pts);
+    assert_eq!(win.han, 5);
+    assert_eq!(win.fu_total, 30);
+    assert_eq!(win.level, "满贯");
+    assert_eq!(win.dora.regular, 1);
+    assert_eq!(win.dora.aka, 1);
+    assert_eq!(win.dora.ura, 1);
+    let names: Vec<_> = win.yaku.iter().map(|y| (y.name.as_str(), y.han)).collect();
+    assert!(names.contains(&("立直", 1)));
+    assert!(names.contains(&("平和", 1)));
+
+    // 东场东家持东刻，连风应拆分为场风东与自风东，避免同名重复。
+    let mut g2 = new();
+    g2.p[0].hand = vec![27, 27, 27, 0, 1, 2, 10, 11, 12, 20, 21, 22, 31];
+    g2.p[0].refresh();
+    let (_, _, win2) = g2.score(0, 31, false).unwrap();
+    let names2: Vec<_> = win2.yaku.iter().map(|y| y.name.as_str()).collect();
+    assert!(names2.contains(&"场风东"), "{names2:?}");
+    assert!(names2.contains(&"自风东"), "{names2:?}");
+}

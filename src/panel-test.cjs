@@ -186,6 +186,16 @@ async function run(browser) {
     String(act.payload.tile),
   )
   assert.equal(await panel.locator('[data-hand]').count(), 13)
+  if (state.phase.name === 'play' && state.data.turn === 1) {
+    // 拟真停顿期间：光标先留在出牌人，余牌与下家摸牌暂未更新；等待或点一下后切到下家。
+    assert.equal(await panel.locator('.s0.lit').count(), 1)
+    assert.equal(await panel.locator('.s1.lit').count(), 0)
+    assert.equal(await panel.locator('.rack1 .concealed .tile').count(), 13)
+    assert.equal(await panel.locator('#center b').textContent(), String(project().public_state.remaining + 1))
+    await panel.waitForSelector('.s1.lit', { timeout: 3000 })
+    assert.equal(await panel.locator('.rack1 .concealed .tile').count(), 14)
+    assert.equal(await panel.locator('#center b').textContent(), String(project().public_state.remaining))
+  }
   console.log('出牌成功', act.payload, '下一席', state.phase.active_speaker_id)
   while (state.data.p[0].river.length < 8 && !state.data.result) step()
   while (state.phase.active_speaker_id !== 'p0' && !state.data.result) step()
@@ -267,14 +277,25 @@ async function run(browser) {
     await sync()
   }
   await claim()
+  assert.equal(project().phase, 'claim')
+  assert.equal(state.data.turn, 3)
+  assert.equal(state.phase.active_speaker_id, 'p0')
+  assert.equal(await panel.locator('.s3.lit').count(), 1)
+  assert.equal(await panel.locator('.s0.lit').count(), 0)
+  assert.equal(await panel.locator('.p3.active').count(), 1)
+  assert.equal(await panel.locator('.p0.active').count(), 0)
   await panel.locator('[data-group=chi]').click()
   await panel.locator('[data-act=chi_3_34]').click()
   const chi = await latest()
   assert.equal(chi.action_type, 'chi_3_34')
+  assert.equal(await panel.locator('.s3.lit').count(), 1)
+  assert.equal(await panel.locator('.s0.lit').count(), 0)
   step(chi)
   await sync(project(), false, presentation)
   assert.deepEqual(state.data.p[0].sets[0].tiles, [3, 34, 5])
   assert.equal(await panel.locator('.rack0 .meld .side').getAttribute('data-tile'), '5')
+  assert.equal(await panel.locator('.s0.lit').count(), 1)
+  assert.equal(await panel.locator('.p0.active').count(), 1)
   await claim()
   await panel.locator('#center').click({ button: 'right' })
   const pass = await latest()
@@ -304,6 +325,8 @@ async function run(browser) {
   step(reach)
   await sync(project(), false, presentation)
   assert.equal(await panel.locator('.r0 .side.reach').count(), 1)
+  const stick = await panel.locator('.s0 .stick').boundingBox()
+  assert.ok(stick && stick.width > stick.height, '立直棒应横置')
 
   state = init(3)
   seq++
@@ -356,6 +379,90 @@ async function run(browser) {
   assert.equal(win.action_type, 'ron')
   step(win)
   assert.ok(state.data.won)
+  await sync(project({ viewer_id: state.phase.active_speaker_id, access: 'player' }), false, presentation)
+  await panel.waitForSelector('.win-banner')
+  await panel.waitForFunction(() => document.querySelector('#effects').childElementCount === 0)
+  await panel.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  assert.ok((await panel.locator('.yaku-row').count()) >= 2, '和牌横幅应逐条展示番种')
+  assert.equal(await panel.locator('.dora-slots').nth(0).locator('.tile').count(), 5)
+  assert.equal(await panel.locator('.dora-slots').nth(1).locator('.tile').count(), 5)
+  assert.ok((await panel.locator('.fu-breakdown').textContent()).includes('底符'))
+  assert.equal(await panel.locator('.win-ranks .rank').count(), 4)
+  assert.equal(await panel.locator('.win-bottom-bar .next').count(), 1)
+  const bannerBox = await panel.locator('.win-banner').boundingBox()
+  assert.ok(
+    bannerBox.x >= 0 && bannerBox.y >= 0 && bannerBox.x + bannerBox.width <= 1280 && bannerBox.y + bannerBox.height <= 720,
+    JSON.stringify(bannerBox),
+  )
+  await shot('win-riichi')
+
+  // 未立直和牌：里宝牌区域仍保留 5 张暗牌占位，且底部顺位与下一局单屏直达。
+  state = init()
+  state.data.turn = 3
+  state.phase.active_speaker_id = 'p3'
+  state.data.p[3].hand[12] = 21
+  state.data.draw = null
+  state.data.p[0].hand = [1, 2, 3, 12, 35, 14, 22, 23, 24, 19, 20, 10, 10]
+  state.data.p[0].wait = [18, 21]
+  step({ action_type: 'discard', payload: { tile: 21 } })
+  step({ action_type: 'ron', payload: null })
+  await sync()
+  await panel.waitForSelector('.win-banner')
+  assert.equal(await panel.locator('.dora-slots').nth(1).locator('.tile.back').count(), 5)
+  assert.ok((await panel.locator('.fu-breakdown').textContent()).includes('底符'))
+  await shot('win-non-riichi')
+
+  // 多人荣和：单屏顶部切换和牌者，无需多一步确认。
+  state = init(4, { length: 'south', multi_ron: true })
+  state.data.turn = 3
+  state.phase.active_speaker_id = 'p3'
+  state.data.p[3].hand[12] = 21
+  state.data.draw = null
+  for (const idx of [0, 1]) {
+    state.data.p[idx].hand = [1, 2, 3, 12, 13, 14, 22, 23, 24, 19, 20, 10, 10]
+    state.data.p[idx].wait = [18, 21]
+  }
+  step({ action_type: 'discard', payload: { tile: 21 } })
+  step({ action_type: 'ron', payload: null })
+  step({ action_type: 'ron', payload: null })
+  await sync()
+  assert.equal(await panel.locator('.win-tabs button').count(), 2)
+  await panel.locator('.win-tabs button').nth(1).click()
+  assert.equal(await panel.locator('.win-tabs button').nth(1).getAttribute('aria-selected'), 'true')
+  await panel.evaluate(async () => {
+    await Promise.all([...document.images].map((i) => i.decode()))
+  })
+  await shot('win-multi-ron')
+
+  // 拟真停顿：上家打牌轮到本席摸牌时，停顿期间暂不亮出新牌，点击即跳过；关掉开关则立即切换。
+  state = init()
+  state.data.turn = 3
+  state.phase.active_speaker_id = 'p3'
+  state.data.p[0].hand = [0, 1, 2, 12, 13, 14, 22, 23, 24, 27, 28, 29, 30]
+  state.data.p[1].hand = [0, 1, 2, 12, 13, 14, 22, 23, 24, 27, 28, 29, 30]
+  state.data.p[2].hand = [0, 1, 2, 12, 13, 14, 22, 23, 24, 27, 28, 29, 30]
+  state.data.p[3].hand = [0, 1, 2, 12, 13, 14, 22, 23, 24, 27, 28, 29, 31, 33]
+  state.data.draw = 33
+  for (const p of state.data.p) p.wait = []
+  seq++
+  await sync()
+  step({ action_type: 'discard', payload: { tile: 33 } })
+  await sync(project(), false, presentation)
+  assert.equal(await panel.locator('.s3.lit').count(), 1)
+  assert.equal(await panel.locator('[data-hand]').count(), 13)
+  await panel.locator('#center').click()
+  assert.equal(await panel.locator('.s0.lit').count(), 1)
+  assert.equal(await panel.locator('[data-hand]').count(), 14)
+  await panel.locator('[data-command=settings]').click()
+  await panel.locator('[data-toggle=pause]').click()
+  assert.equal(await panel.locator('[data-toggle=pause]').getAttribute('aria-pressed'), 'false')
+  await panel.locator('[data-command=cancel]').click()
+  step({ action_type: 'discard', payload: { tile: 30 } })
+  await sync(project(), false, presentation)
+  assert.equal(await panel.locator('.s1.lit').count(), 1)
+  await panel.locator('[data-command=settings]').click()
+  await panel.locator('[data-toggle=pause]').click()
+  await panel.locator('[data-command=cancel]').click()
 
   // 单局全流程。本席通过面板预填，测试宿主复核后推进，其他席位由插件兜底策略执行。
   state = init(4, { length: 'single' })

@@ -110,24 +110,55 @@ const Motion = (() => {
       if (cue.kind === 'count') {
         const delay = batch.cues.find((c) => c.kind === 'badge')?.hold_ms || 0
         animate(document.querySelector('.veil'), [{ opacity: 0 }, { opacity: 1 }], 280, delay * 0.75)
+        animate(
+          document.querySelector('.win-banner'),
+          [
+            { opacity: 0, transform: 'translateY(26px) scale(0.97)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          360,
+          delay * 0.78,
+        )
+        const rows = all('.yaku-row')
+        rows.forEach((el, k) =>
+          animate(
+            el,
+            [
+              { opacity: 0, transform: 'translateX(-24px)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            260,
+            delay * 0.85 + k * 55,
+          ),
+        )
+        const sealDelay = delay * 0.9 + Math.min(rows.length, 6) * 55
+        animate(
+          document.querySelector('.han-seal'),
+          [
+            { opacity: 0, transform: 'scale(1.38)' },
+            { opacity: 1, transform: 'scale(1)' },
+          ],
+          380,
+          sealDelay,
+        )
+        for (const el of all('.dialog h3 em, .win-level, .win-points'))
+          animate(
+            el,
+            [
+              { opacity: 0, transform: 'scale(1.45)', filter: 'brightness(2.4)' },
+              { opacity: 1, transform: 'scale(1)', filter: 'brightness(1)' },
+            ],
+            520,
+            sealDelay + 70,
+          )
         for (const el of all('.rank em'))
           animate(
             el,
             [
-              { opacity: 0, transform: 'translateY(30px)' },
+              { opacity: 0, transform: 'translateY(24px)' },
               { opacity: 1, transform: 'none' },
             ],
             ms,
-            delay,
-          )
-        for (const el of all('.dialog h3 em'))
-          animate(
-            el,
-            [
-              { opacity: 0, transform: 'scale(1.65)', filter: 'brightness(3)' },
-              { opacity: 1, transform: 'scale(1)', filter: 'brightness(1)' },
-            ],
-            650,
             delay,
           )
       }
@@ -194,5 +225,26 @@ const Motion = (() => {
       if (j >= 0) fly(el, prev.hand.splice(j, 1)[0].xy, 150)
     }
   }
-  return { unlock, stop, capture, play, reset: () => history.clear() }
+  function playDraw(opt, speed) {
+    const reduced = opt.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches
+    const rate = Math.min(8, Math.max(0.25, opt.speed * speed))
+    const el = document.querySelector('.rack0 .drawn')
+    if (el && !reduced) {
+      running.push(
+        el.animate(
+          [
+            { opacity: 0, transform: 'translate(30px,-42px)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          {
+            duration: 200 / rate,
+            easing: 'cubic-bezier(.22,.6,.3,1)',
+            fill: 'backwards',
+          },
+        ),
+      )
+    }
+    if (opt.sound) clack(true)
+  }
+  return { unlock, stop, capture, play, playDraw, reset: () => history.clear() }
 })()
