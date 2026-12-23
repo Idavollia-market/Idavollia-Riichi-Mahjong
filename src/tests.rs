@@ -748,7 +748,27 @@ fn hidden_opponent_tiles_cannot_change_another_projection() {
     ] {
         assert_eq!(
             data["ui_directives"],
-            json!([{"component":"layout","root":{"kind":"item","height":"auto","content":{"component":"sandbox_panel"}}}])
+            json!([{
+                "component": "layout",
+                "root": {
+                    "kind": "column",
+                    "gap": "md",
+                    "children": [
+                        {"kind": "item", "height": {"vh": 90}, "content": {"component": "sandbox_panel"}},
+                        {
+                            "kind": "row",
+                            "key": "off_table",
+                            "gap": "md",
+                            "collapse": "wrap",
+                            "children": [
+                                {"kind": "item", "width": {"fr": 1}, "min_width": 300, "content": {"component": "sandbox_panel", "panel_id": "status"}},
+                                {"kind": "item", "width": {"fr": 1}, "min_width": 300, "content": {"component": "sandbox_panel", "panel_id": "standings"}},
+                                {"kind": "item", "width": {"fr": 1}, "min_width": 300, "content": {"component": "sandbox_panel", "panel_id": "rules"}}
+                            ]
+                        }
+                    ]
+                }
+            }])
         );
     }
 }
@@ -846,7 +866,24 @@ fn structured_win_fields() {
 fn schema_1_3_layout_and_presentation() {
     let expected = json!([{
         "component": "layout",
-        "root": { "kind": "item", "height": "auto", "content": { "component": "sandbox_panel" } }
+        "root": {
+            "kind": "column",
+            "gap": "md",
+            "children": [
+                { "kind": "item", "height": { "vh": 90 }, "content": { "component": "sandbox_panel" } },
+                {
+                    "kind": "row",
+                    "key": "off_table",
+                    "gap": "md",
+                    "collapse": "wrap",
+                    "children": [
+                        { "kind": "item", "width": { "fr": 1 }, "min_width": 300, "content": { "component": "sandbox_panel", "panel_id": "status" } },
+                        { "kind": "item", "width": { "fr": 1 }, "min_width": 300, "content": { "component": "sandbox_panel", "panel_id": "standings" } },
+                        { "kind": "item", "width": { "fr": 1 }, "min_width": 300, "content": { "component": "sandbox_panel", "panel_id": "rules" } }
+                    ]
+                }
+            ]
+        }
     }]);
     for mut g in [new(), sanma()] {
         g.deal(&mut R(88));

@@ -257,7 +257,32 @@ impl Game {
             active_speaker_id: phase.active_speaker_id,
             players: self.seats,
             allowed_actions,
-            ui_directives: vec![layout(item(StageComponent::SandboxPanel).height(auto()))],
+            ui_directives: vec![layout(
+                column([
+                    item(StageComponent::SandboxPanel).height(vh(90)),
+                    row([
+                        item(StageComponent::NamedSandboxPanel {
+                            panel_id: "status".into(),
+                        })
+                        .width(fr(1))
+                        .min_width(300),
+                        item(StageComponent::NamedSandboxPanel {
+                            panel_id: "standings".into(),
+                        })
+                        .width(fr(1))
+                        .min_width(300),
+                        item(StageComponent::NamedSandboxPanel {
+                            panel_id: "rules".into(),
+                        })
+                        .width(fr(1))
+                        .min_width(300),
+                    ])
+                    .key("off_table")
+                    .gap(GapToken::Md)
+                    .collapse(Collapse::Wrap),
+                ])
+                .gap(GapToken::Md),
+            )],
         }
     }
 }
