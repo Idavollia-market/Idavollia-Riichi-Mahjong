@@ -748,7 +748,7 @@ fn hidden_opponent_tiles_cannot_change_another_projection() {
     ] {
         assert_eq!(
             data["ui_directives"],
-            json!([{"component":"layout","root":{"kind":"item","content":{"component":"sandbox_panel"}}}])
+            json!([{"component":"layout","root":{"kind":"item","height":"auto","content":{"component":"sandbox_panel"}}}])
         );
     }
 }
@@ -846,7 +846,7 @@ fn structured_win_fields() {
 fn schema_1_3_layout_and_presentation() {
     let expected = json!([{
         "component": "layout",
-        "root": { "kind": "item", "content": { "component": "sandbox_panel" } }
+        "root": { "kind": "item", "height": "auto", "content": { "component": "sandbox_panel" } }
     }]);
     for mut g in [new(), sanma()] {
         g.deal(&mut R(88));
