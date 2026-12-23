@@ -748,7 +748,7 @@ fn hidden_opponent_tiles_cannot_change_another_projection() {
     ] {
         assert_eq!(
             data["ui_directives"],
-            json!([{"component":"sandbox_panel"}])
+            json!([{"component":"layout","root":{"kind":"item","content":{"component":"sandbox_panel"}}}])
         );
     }
 }
@@ -840,4 +840,71 @@ fn structured_win_fields() {
     let names2: Vec<_> = win2.yaku.iter().map(|y| y.name.as_str()).collect();
     assert!(names2.contains(&"场风东"), "{names2:?}");
     assert!(names2.contains(&"自风东"), "{names2:?}");
+}
+
+#[test]
+fn schema_1_3_layout_and_presentation() {
+    let expected = json!([{
+        "component": "layout",
+        "root": { "kind": "item", "content": { "component": "sandbox_panel" } }
+    }]);
+    for mut g in [new(), sanma()] {
+        g.deal(&mut R(88));
+        for access in [
+            ViewerAccess::Player,
+            ViewerAccess::Spectator,
+            ViewerAccess::GameMaster,
+            ViewerAccess::AuthorizedReplay,
+        ] {
+            let v = serde_json::from_value::<Game>(json!(g))
+                .unwrap()
+                .view(ViewerContext {
+                    viewer_id: "p1".into(),
+                    access,
+                    role_id: None,
+                    team_id: None,
+                });
+            assert_eq!(json!(v.ui_directives), expected);
+            if access != ViewerAccess::Player {
+                assert!(v.private_state.is_null() && v.allowed_actions.is_empty());
+            }
+        }
+        g.finish("终局测试".into(), [0; 4]);
+        let over = spectator(&g);
+        assert_eq!(json!(over.ui_directives), expected);
+    }
+    let state = PluginState {
+        phase: new().phase(),
+        data: json!(new()),
+        identities: Default::default(),
+    };
+    let pres = Riichi
+        .project_presentation(ProjectPresentationInput {
+            state,
+            viewer: ViewerContext {
+                viewer_id: "p1".into(),
+                access: ViewerAccess::Player,
+                role_id: None,
+                team_id: None,
+            },
+            step_events: vec![GameEvent {
+                seq: 12,
+                event_type: "mahjong".into(),
+                actor_id: Some("p1".into()),
+                visibility: VisibilityScope::Public,
+                payload: json!({
+                    "discard": 21,
+                    "slot": "river-0-0",
+                    "announcement": "立直",
+                    "draw_seat": "p2",
+                    "flip": true,
+                    "settle": false
+                }),
+                created_at_ms: 0,
+            }],
+        })
+        .unwrap()
+        .expect("应生成立直演出");
+    assert_eq!(pres.batch_id, "12");
+    assert_eq!(pres.cues.len(), 4);
 }

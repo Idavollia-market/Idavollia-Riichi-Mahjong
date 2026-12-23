@@ -103,7 +103,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let v = latest.expect("缺少新投影");
             assert_eq!(
                 serde_json::to_value(&v.ui_directives)?,
-                serde_json::json!([{"component":"sandbox_panel"}])
+                serde_json::json!([{"component":"layout","root":{"kind":"item","content":{"component":"sandbox_panel"}}}])
             );
             if steps == 0 && *id == "p0" {
                 opening = Some(v.clone());
@@ -170,7 +170,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         for view in [&god, &seat] {
             assert_eq!(
                 serde_json::to_value(&view.ui_directives)?,
-                serde_json::json!([{"component":"sandbox_panel"}])
+                serde_json::json!([{"component":"layout","root":{"kind":"item","content":{"component":"sandbox_panel"}}}])
             );
         }
         assert_eq!(god.public_state, seat.public_state);

@@ -257,7 +257,7 @@ impl Game {
             active_speaker_id: phase.active_speaker_id,
             players: self.seats,
             allowed_actions,
-            ui_directives: vec![UiDirective::SandboxPanel],
+            ui_directives: vec![layout(item(StageComponent::SandboxPanel))],
         }
     }
 }
