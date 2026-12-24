@@ -32,14 +32,6 @@ body[data-layout='portrait'] {
     radial-gradient(ellipse 74% 76% at 50% 48%, transparent 42%, #03161fa8 100%),
     url(mat.webp) center/cover no-repeat #051c22;
 }
-body.felt[data-layout='compact'],
-body.felt[data-layout='tablet'],
-body.felt[data-layout='portrait'] {
-  background:
-    repeating-linear-gradient(75deg, #fff1 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(110deg, #001c1411 0 2px, transparent 2px 5px),
-    radial-gradient(#339775, #12624d 64%, #053e34);
-}
 button {
   font: inherit;
   color: inherit;
@@ -105,15 +97,6 @@ svg {
     linear-gradient(180deg, #041820 0%, transparent 11%, transparent 89%, #041820 100%),
     radial-gradient(ellipse 68% 72% at 50% 48%, transparent 44%, #031922aa 100%),
     url(mat.webp) center/cover no-repeat;
-}
-body.felt .surface-mat {
-  background:
-    repeating-linear-gradient(75deg, #fff1 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(110deg, #001c1411 0 2px, transparent 2px 5px),
-    radial-gradient(ellipse 56% 42% at 50% 50%, #339775, #12624d 64%, #053e34);
-}
-body.felt .surface-mat:before {
-  display: none;
 }
 .rail {
   position: absolute;
@@ -764,8 +747,9 @@ body.felt .surface-mat:before {
 }
 #dora {
   position: absolute;
-  right: 18px;
-  bottom: 56px;
+  /* 相对可见窗口左上角定位，避开宿主的悬浮按钮。 */
+  left: calc((var(--dw) - 100vw / var(--scale)) / 2 + 18px);
+  top: calc((var(--dh) - 100vh / var(--scale)) / 2 + min(54px, 8.5vh) / var(--scale) + 12px);
   width: 262px;
   z-index: 2;
   background: linear-gradient(150deg, #1a3c4cf5, #081824f5);
@@ -1716,13 +1700,11 @@ em.loss {
   --h: 118px;
 }
 #stage[data-layout='compact'] #dora {
-  right: 16px;
-  bottom: 222px;
-  width: 286px;
+  width: 230px;
 }
 #stage[data-layout='compact'] .indicators {
-  --w: 46px;
-  --h: 62px;
+  --w: 39px;
+  --h: 53px;
   margin: 10px 0 8px;
 }
 #stage[data-layout='compact'] .switches {
@@ -1842,13 +1824,11 @@ em.loss {
   margin-top: 0;
 }
 #stage[data-layout='tablet'] #dora {
-  right: 18px;
-  bottom: 226px;
-  width: 280px;
+  width: 254px;
 }
 #stage[data-layout='tablet'] .indicators {
-  --w: 45px;
-  --h: 60px;
+  --w: 43px;
+  --h: 58px;
   margin: 10px 0 8px;
 }
 #stage[data-layout='tablet'] .sticks {
@@ -1922,9 +1902,9 @@ em.loss {
   transform: perspective(2250px) rotateX(26deg) scale(0.56);
 }
 #stage[data-layout='portrait'] .p2 {
-  left: 50%;
-  top: 112px;
-  transform: translateX(-50%);
+  left: auto;
+  right: 22px;
+  top: 128px;
   width: auto;
   display: flex;
   align-items: center;
@@ -1956,7 +1936,7 @@ em.loss {
   padding: 1px 8px;
 }
 #stage[data-layout='portrait'] .rack2 {
-  top: 196px;
+  top: 266px;
   gap: 8px;
   --w: 36px;
   --h: 50px;
@@ -1996,13 +1976,13 @@ em.loss {
 }
 #stage[data-layout='portrait'] .p1 {
   right: 8px;
-  top: 184px;
+  top: 220px;
   width: 128px;
   z-index: 2;
 }
 #stage[data-layout='portrait'] .p3 {
   left: 8px;
-  top: 184px;
+  top: 220px;
   width: 128px;
   z-index: 2;
 }
@@ -2028,13 +2008,7 @@ em.loss {
   padding: 1px 7px;
 }
 #stage[data-layout='portrait'] #dora {
-  left: 50%;
-  right: auto;
-  top: 724px;
-  bottom: auto;
-  transform: translateX(-50%);
   width: auto;
-  max-width: 724px;
   display: flex;
   align-items: center;
   gap: 16px;

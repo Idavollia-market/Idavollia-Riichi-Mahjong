@@ -10,7 +10,6 @@
     win: false,
     skip: false,
     draw: false,
-    felt: false,
     sound: true,
     pause: true,
     reduced: false,
@@ -21,7 +20,6 @@
     win: '预选和牌',
     skip: '预选过牌',
     draw: '预选摸切',
-    felt: '绿绒桌布',
     sound: '牌桌音效',
     pause: '拟真停顿',
     reduced: '减少动态效果',
@@ -41,7 +39,6 @@
   }
   const icons = {
     book: 'M12 6Q7 2 2 5V20Q7 17 12 21Q17 17 22 20V5Q17 2 12 6V21',
-    cloth: 'M2 8L12 3L22 8L12 13ZM2 12L12 17L22 12M2 16L12 21L22 16',
     settings:
       'M9 3L10 1H14L15 4L18 5L21 5L23 9L20 11V14L22 17L19 21L16 20L14 21L13 23H10L9 20L6 19L3 20L1 16L4 13V10L2 7L5 4L8 5ZM16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12',
     eye: 'M1 12Q12 -3 23 12Q12 27 1 12ZM16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12',
@@ -296,7 +293,7 @@
   function controls() {
     return `<div class="tool-dock" role="toolbar" aria-label="牌桌工具">
       ${!mine ? `<button data-command="rotate">${icon('eye')}<span>观战 · ${pub.players[focus].wind}家</span></button>` : ''}
-      <button data-toggle="felt" title="切换桌布" aria-label="切换桌布">${icon('cloth')}</button>
+      <button data-command="rules" title="游戏规则" aria-label="游戏规则" aria-haspopup="dialog">${icon('book')}</button>
       <button data-command="settings" title="牌桌设置" aria-label="牌桌设置">${icon('settings')}</button></div>
       ${mine && !readOnly ? `<aside class="switches" aria-label="牌桌快捷开关">${['sort', 'win', 'skip', 'draw'].map(toggle).join('')}</aside>` : ''}`
   }
@@ -506,11 +503,31 @@
       rankCards()
     )
   }
+  function rulesBody() {
+    const sanma = pub.seats === 3
+    const options = Object.entries(rules)
+      .filter(([key]) => !sanma || !['winds', 'triple_draw'].includes(key))
+      .map(([key, label]) => `<div>${label}<b>${pub.options[key] ? '开' : '关'}</b></div>`)
+      .join('')
+    return `<h3>${sanma ? '三人' : '四人'}立直麻将 · ${length()}</h3>
+      <p>每人起始 ${sanma ? '35000' : '25000'} 点，庄家先打牌。轮到你时摸一张、打一张。牌河中横放的牌表示宣言立直，标「鸣」的牌已被取走。</p>
+      <p>${sanma ? '三人场没有二至八万，不能吃牌。北风可拔出作宝牌，补摸一张，不破坏门清。' : '只能吃上家的舍牌，可以碰或杠任意一家的舍牌。荣和优先，其次是碰或杠，最后是吃。'}</p>
+      <h3>和牌与立直</h3>
+      <p>凑齐四组面子和一对将，或组成七对子、国士无双。和牌至少需要一役。自己摸到和牌张为自摸，和别人的舍牌为荣和。振听时只能自摸。</p>
+      <p>门清听牌、余牌至少四张时，可支付 1000 点立直。先点「立直」，再选高亮手牌，并在底部确认。</p>
+      <h3>宝牌</h3>
+      <p>左上角显示宝牌指示牌。按顺序的下一张是宝牌，数牌九接一，风牌东南西北循环，三元牌白发中循环。${sanma ? '三人场一万与九万互相指示。' : ''}每张宝牌加一番，宝牌本身不算役。立直和牌可翻里宝牌。</p>
+      <h3>本房间规则</h3>
+      <p>${pub.options.multi_ron ? '允许多人荣和，供托归顺位最近的和牌者。' : '采用头跳，同一张舍牌只结算顺位最近的和牌者。'}</p>
+      <div class="options">${options}</div>`
+  }
   function showDialog() {
     if (!dialog) {
       overlay.replaceChildren()
       return
     }
+    // 同一房间内规则不变，其他玩家出牌时保留阅读位置。
+    if (dialog === 'rules' && overlay.querySelector('[data-dialog="rules"]')) return
     const settings = dialog === 'settings',
       result = dialog === 'result'
     if (result && pub.wins.length) {
@@ -523,21 +540,17 @@
         ? view.phase === 'finished'
           ? '最终顺位'
           : '本局结算'
-        : '房间规则'
+        : '游戏规则'
     const content = settings
       ? `${mine && !readOnly ? `<h3>打牌辅助</h3><div class="options">${['sort', 'win', 'skip', 'draw'].map(toggle).join('')}</div>` : ''}
       <h3>画面与音效</h3>
-      <div class="options">${['sound', 'felt', 'pause', 'reduced'].map(toggle).join('')}</div>
+      <div class="options">${['sound', 'pause', 'reduced'].map(toggle).join('')}</div>
       <button data-command="speed">演出速度 × ${opt.speed}</button>
-      <p>单击选牌，点其他牌可改选。右键选择过牌。所有行动（含预选）均在底部浮条确认或取消。关闭理牌时保留新牌的摸入顺序；开启拟真停顿时，无人鸣牌的切换会加入短暂随机缓冲（点击可随时跳过）。完整宝牌、顺位与房规可在下方信息面板查看。</p>`
+      <p>单击选牌，点其他牌可改选。右键选择过牌。所有行动（含预选）均在底部浮条确认或取消。关闭理牌时保留新牌的摸入顺序；开启拟真停顿时，无人鸣牌的切换会加入短暂随机缓冲（点击可随时跳过）。</p>`
       : result
         ? resultBody()
-        : `<h3>${length()}　${pub.options.multi_ron ? '多人荣和' : '头跳'}</h3>
-        <div class="options">${Object.keys(rules)
-          .map((k) => `<div>${rules[k]}<b>${pub.options[k] ? '开' : '关'}</b></div>`)
-          .join('')}</div>
-        <p>${pub.seats === 3 ? '三人不吃，无二至八万，北可拔出。' : ''}和牌须有役。门清听牌可立直。横牌为立直宣言，标「鸣」的是被取走的舍牌。供托归最近和牌者。</p>`
-    overlay.innerHTML = `<div class="veil"><section class="dialog" role="dialog" aria-label="${title}">
+        : rulesBody()
+    overlay.innerHTML = `<div class="veil"><section class="dialog" data-dialog="${dialog}" role="dialog" aria-label="${title}">
       <header>${title}<button aria-label="关闭" data-command="cancel">${icon('close')}</button></header>
       <div class="scroll">${content}</div>
       ${result && actions.has('next') ? '<button class="next" data-act="next">下一局</button>' : ''}</section></div>`
@@ -560,7 +573,6 @@
       grid += river(row, i, d)
       players += seatTag(row, i, d, active) + rack(row, i, d)
     })
-    document.body.classList.toggle('felt', opt.felt)
     document.body.classList.toggle('still', opt.reduced)
     table.inert = !!dialog
     table.innerHTML = `<div class="plane"><div class="inlay"></div><div id="counter">${scores}
