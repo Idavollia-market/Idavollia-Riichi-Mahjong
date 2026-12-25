@@ -233,7 +233,7 @@ impl Game {
                 &[]
             };
             json!({"seat":i,"hand":h,"draw":draw,"wait":waiting,
-                    "furiten":p.blocked(),"after_discard":hints})
+                    "furiten":p.blocked(),"furiten_reason":p.furiten_reason(),"after_discard":hints})
         } else {
             Value::Null
         };

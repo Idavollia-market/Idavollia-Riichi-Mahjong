@@ -517,6 +517,11 @@ fn multiple_ron_keeps_claims_private_until_resolution() {
     assert_eq!(g.wins.len(), 2);
     let shown = spectator(&g);
     assert_eq!(shown.public_state["ura"], json!([29]));
+    let wins = &shown.public_state["wins"];
+    assert_eq!(wins[0]["transfers"], json!([-1600,1600,0,0]));
+    assert_eq!(wins[1]["transfers"], json!([-1600,0,1600,0]));
+    assert_eq!(wins[0]["awarded_pot"], 2000);
+    assert_eq!(wins[1]["awarded_pot"], 0);
     for i in [1, 2] {
         assert!(shown.public_state["players"][i]["shown"].is_array());
     }
@@ -918,4 +923,48 @@ fn schema_1_3_layout_and_presentation() {
         .expect("应生成立直演出");
     assert_eq!(pres.batch_id, "12");
     assert_eq!(pres.cues.len(), 4);
+}
+#[test]
+fn furiten_reason_is_private_and_clears_on_the_correct_draw() {
+    let mut g = ready();
+    g.turn = 1;
+    g.p[1].river.push(18);
+    let reason = |game: &Game| serde_json::from_value::<Game>(json!(game)).unwrap().view(ViewerContext {
+        access: ViewerAccess::Player, viewer_id: "p2".into(), role_id: None, team_id: None,
+    }).private_state["furiten_reason"].clone();
+    assert_eq!(reason(&g), "discarded_wait");
+    let other = serde_json::from_value::<Game>(json!(g)).unwrap().view(ViewerContext {
+        access: ViewerAccess::Player, viewer_id: "p1".into(), role_id: None, team_id: None,
+    });
+    assert!(other.private_state["furiten_reason"].is_null());
+    assert!(!json!(other).to_string().contains("discarded_wait"));
+    assert!(!json!(spectator(&g)).to_string().contains("furiten_reason"));
+    g.p[1].river.clear();
+    g.p[1].furiten = true;
+    assert_eq!(reason(&g), "temporary_furiten");
+    g.take_draw(33);
+    assert!(reason(&g).is_null());
+    g.p[1].hand.pop();
+    g.p[1].reach = 1;
+    g.p[1].furiten = true;
+    g.take_draw(33);
+    assert_eq!(reason(&g), "riichi_furiten");
+}
+#[test]
+fn sanma_seven_pairs_two_honba_and_carried_stick() {
+    let mut g = sanma();
+    g.honba = 2;
+    g.pot = 1000;
+    g.points[2] -= 1000;
+    g.p[1].hand = vec![0, 0, 8, 8, 10, 10, 13, 13, 17, 17, 23, 23, 31];
+    g.p[1].refresh();
+    g.ask(31);
+    assert!(g.actions().contains(&Ron));
+    g.play(Ron, &mut R(1));
+    let w = &g.wins[0];
+    assert_eq!((w.han, w.fu_total, w.points), (2, 25, 1600));
+    assert_eq!(w.transfers, [-2200, 2200, 0, 0]);
+    assert_eq!(w.awarded_pot, 1000);
+    assert_eq!(g.points, [32800, 38200, 34000, 0]);
+    assert_eq!(g.pot, 0);
 }

@@ -560,6 +560,7 @@ async function run(browser) {
   await panel.locator('[data-command=cancel]').click()
   step({ action_type: 'discard', payload: { tile: 30 } })
   await sync(project(), false, presentation)
+  await panel.locator('.s1.lit').waitFor({ state: 'visible', timeout: 3000 })
   assert.equal(await panel.locator('.s1.lit').count(), 1)
   await panel.locator('[data-command=settings]').click()
   await panel.locator('[data-toggle=pause]').click()

@@ -238,8 +238,19 @@ impl Seat {
                 < 4
         })
     }
+    fn furiten_reason(&self) -> Option<&'static str> {
+        if self.furiten && self.reach > 0 {
+            Some("riichi_furiten")
+        } else if self.river.iter().any(|&x| self.wait.contains(&base(x))) {
+            Some("discarded_wait")
+        } else if self.furiten {
+            Some("temporary_furiten")
+        } else {
+            None
+        }
+    }
     fn blocked(&self) -> bool {
-        self.furiten || self.river.iter().any(|&x| self.wait.contains(&base(x)))
+        self.furiten_reason().is_some()
     }
 }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
@@ -370,6 +381,11 @@ struct Win {
     counted_yakuman: bool,
     #[serde(default)]
     pao: String,
+    // 逐笔记录本场加算、包牌分摊后的实际转移，供托另列。
+    #[serde(default)]
+    transfers: [i32; 4],
+    #[serde(default)]
+    awarded_pot: i32,
 }
 #[derive(Default, Serialize, Deserialize)]
 struct Game {
@@ -702,6 +718,8 @@ impl Game {
                     from_non_dealer: pay.from_non_dealer,
                     counted_yakuman: score.is_counted_yakuman,
                     pao: who,
+                    transfers: d,
+                    awarded_pot: 0,
                 },
             ))
         });
@@ -1186,7 +1204,8 @@ impl Game {
         self.reveal = winners.first().copied();
         self.won = true;
         for i in winners {
-            let (_, d, win) = self.score(i, t, tsumo).unwrap();
+            let (_, d, mut win) = self.score(i, t, tsumo).unwrap();
+            win.awarded_pot = self.pot;
             for j in 0..self.n() {
                 delta[j] += d[j];
             }

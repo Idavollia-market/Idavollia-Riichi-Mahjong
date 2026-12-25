@@ -1595,6 +1595,9 @@ em.loss {
   color: #f6dfab;
 }
 .win-split {
+  max-width: 28em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
   font-size: 24px;
   color: #b8e4e1;
   font-weight: 600;

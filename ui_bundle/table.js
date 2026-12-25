@@ -322,6 +322,16 @@
       <button data-command="settings" title="牌桌设置" aria-label="牌桌设置">${icon('settings')}</button></div>
       ${mine && !readOnly ? `<aside class="switches" aria-label="牌桌快捷开关">${['sort', 'win', 'skip', 'draw'].map(toggle).join('')}</aside>` : ''}`
   }
+  function waitMessage() {
+    const waits = mine.wait.map(name).join(' ')
+    if (!mine.furiten) return '听牌 ' + waits
+    const reason = {
+      discarded_wait: pub.players[mine.seat]?.reach ? '舍牌振听，本局仅可自摸' : '舍牌振听，须改变听口',
+      temporary_furiten: '同巡振听，下次摸牌解除',
+      riichi_furiten: '立直后见逃，本局仅可自摸'
+    }
+    return (reason[mine.furiten_reason] || '振听，仅可自摸') + ' ' + waits
+  }
   function operationBar() {
     const bar = $('#operations')
     if (!bar) return
@@ -331,7 +341,7 @@
     if (pub.result) html = '<button data-command="result">查看结算</button>'
     else if (pendingDraw) {
       if (!readOnly && mine && (mine.wait.length || mine.furiten))
-        msg = (mine.furiten ? '振听' : '听牌') + ' ' + mine.wait.map(name).join(' ')
+        msg = waitMessage()
     } else if (draft.busy) msg = '行动处理中…'
     else if (reach) {
       const candidate = actions.get('reach_' + ordered[selected])
@@ -356,7 +366,7 @@
         html += `<button class="act ${g}" ${multi ? `data-group="${g}"` : `data-act="${items[0]}"`}>${esc(label)}${add}</button>`
       }
       if (!readOnly && mine && (mine.wait.length || mine.furiten))
-        msg = (mine.furiten ? '振听' : '听牌') + ' ' + mine.wait.map(name).join(' ')
+        msg = waitMessage()
       if (view.phase === 'claim' && actions.size) msg = pub.note
       if (selected >= 0) msg = discardHint(ordered[selected])
     }
@@ -450,7 +460,12 @@
       ? `<div class="seal-yakuman">${totalYakuman >= 2 ? `${totalYakuman}倍<br>役满` : '役满'}</div>`
       : `<div class="seal-han"><b>${w.han || ''}</b><span>番</span></div>${w.fu_total ? `<div class="seal-fu">${w.fu_total}符</div>` : ''}`
     let splitText = ''
-    if (w.tsumo && w.from_non_dealer != null) {
+    if (w.transfers?.[w.seat] > 0) {
+      const paid = pub.players.flatMap((p, i) => w.transfers[i] < 0 ? [p.wind + '付' + -w.transfers[i]] : [])
+      const pot = w.awarded_pot || 0
+      splitText = paid.join(' / ') + (pub.honba ? '（含' + pub.honba + '本场）' : '') +
+        (pot ? ' + 供托' + pot : '') + ' · 实收' + (w.transfers[w.seat] + pot)
+    } else if (w.tsumo && w.from_non_dealer != null) {
       if (w.from_dealer != null) splitText = `亲 ${w.from_dealer} ／ 闲 ${w.from_non_dealer}`
       else splitText = `${w.from_non_dealer} ALL`
     }
