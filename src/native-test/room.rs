@@ -22,11 +22,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let files = plugin.sandbox_files()?;
     for path in [
         "index.html",
-        "status.html",
-        "standings.html",
-        "rules.html",
-        "panel.css",
-        "panel.js",
         "actions.js",
         "draft.js",
         "table.css",
@@ -112,22 +107,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 serde_json::json!([{
                     "component": "layout",
                     "root": {
-                        "kind": "column",
-                        "gap": "md",
-                        "children": [
-                            {"kind": "item", "height": {"vh": 90}, "content": {"component": "sandbox_panel"}},
-                            {
-                                "kind": "row",
-                                "key": "off_table",
-                                "gap": "md",
-                                "collapse": "wrap",
-                                "children": [
-                                    {"kind": "item", "width": {"fr": 1}, "min_width": 300, "content": {"component": "sandbox_panel", "panel_id": "status"}},
-                                    {"kind": "item", "width": {"fr": 1}, "min_width": 300, "content": {"component": "sandbox_panel", "panel_id": "standings"}},
-                                    {"kind": "item", "width": {"fr": 1}, "min_width": 300, "content": {"component": "sandbox_panel", "panel_id": "rules"}}
-                                ]
-                            }
-                        ]
+                        "kind": "item",
+                        "height": {"vh": 100},
+                        "content": {"component": "sandbox_panel"}
                     }
                 }])
             );
@@ -199,22 +181,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 serde_json::json!([{
                     "component": "layout",
                     "root": {
-                        "kind": "column",
-                        "gap": "md",
-                        "children": [
-                            {"kind": "item", "height": {"vh": 90}, "content": {"component": "sandbox_panel"}},
-                            {
-                                "kind": "row",
-                                "key": "off_table",
-                                "gap": "md",
-                                "collapse": "wrap",
-                                "children": [
-                                    {"kind": "item", "width": {"fr": 1}, "min_width": 300, "content": {"component": "sandbox_panel", "panel_id": "status"}},
-                                    {"kind": "item", "width": {"fr": 1}, "min_width": 300, "content": {"component": "sandbox_panel", "panel_id": "standings"}},
-                                    {"kind": "item", "width": {"fr": 1}, "min_width": 300, "content": {"component": "sandbox_panel", "panel_id": "rules"}}
-                                ]
-                            }
-                        ]
+                        "kind": "item",
+                        "height": {"vh": 100},
+                        "content": {"component": "sandbox_panel"}
                     }
                 }])
             );
