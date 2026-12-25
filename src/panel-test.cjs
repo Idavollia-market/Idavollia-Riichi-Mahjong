@@ -1,5 +1,4 @@
-// 从插件目录启动。直接调用发行 WASM，模拟不透明源 iframe 的握手、出牌与复盘。
-// 依赖 Node 及本地 playwright。截图只保存在 target，随 npm 脚本及 Rust 源码一并排除出包。
+/** 牌桌面板测试。从插件目录启动，使用发行 WASM 和 Playwright 验证不透明源 iframe 的握手、出牌与复盘。 */
 const fs = require('node:fs'),
   assert = require('node:assert/strict'),
   path = require('node:path')
@@ -59,7 +58,8 @@ function step(action) {
 const root = 'https://host.invalid/',
   bundle = 'https://atp-sandbox.invalid/test/ui_bundle/'
 async function run(browser) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  const hasTouch = process.env.PANEL_TOUCH !== '0'
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch })
   page.setDefaultTimeout(15000)
   const errors = []
   page.on('pageerror', (e) => {
@@ -163,19 +163,49 @@ async function run(browser) {
     assert.equal(await page.evaluate(() => calls.some(c => c.type === 'action_confirm')), false)
   }
   const first = panel.locator('[data-hand="0"]')
-  await first.click()
+  // 竖屏改选和宿主回执不能撤下透视桌面、牌背或手牌，即使下一帧看起来完全一样。
+  await page.setViewportSize({ width: 390, height: 760 })
+  await panel.waitForSelector('#stage[data-layout=portrait]')
+  const keepNodes = async (selector) => {
+    const nodes = await panel.evaluateHandle((s) => [...document.querySelectorAll(s)], selector)
+    assert.ok(await nodes.evaluate((items) => items.length > 0))
+    return async () => assert.deepEqual(
+      await nodes.evaluate((items) => items.filter((el) => !el.isConnected).map((el) => el.className || el.id).slice(0, 5)),
+      [],
+      '刷新时移除了 ' + selector,
+    )
+  }
+  const checkDesk = await keepNodes('.plane, .inlay, #counter, .river, .rack, .seat, #dora')
+  const checkBacks = await keepNodes('.rack:not(.rack0) .back')
+  const checkHand = await keepNodes('[data-hand]')
+  if (hasTouch) {
+    const flat = await panel.evaluate(() => {
+      const isFlat = (node, pseudo) => new DOMMatrix(getComputedStyle(node, pseudo).transform).is2D
+      return [...document.querySelectorAll('.plane, .rack, .back i')].every(el => isFlat(el)) &&
+        [...document.querySelectorAll('.back')].every(el => isFlat(el, '::before') && isFlat(el, '::after'))
+    })
+    assert.ok(flat, '触控桌面不应使用三维牌架或牌背')
+  }
+  const pick = (tile) => hasTouch ? tile.tap() : tile.click()
+  await pick(first)
   await ready(await latest())
   assert.equal(await first.evaluate((b) => b.classList.contains('selected')), true)
   const btn = panel.locator('[data-hand="4"]')
-  await btn.click()
+  await pick(btn)
   const changed = await latest()
   await ready(changed)
+  await checkDesk()
+  await checkBacks()
+  await checkHand()
+  await page.setViewportSize({ width: 1280, height: 720 })
   await panel.locator('[data-toggle=sort]').click()
   await panel.locator('[data-toggle=sort]').click()
   assert.equal(await panel.locator('[data-hand].selected').getAttribute('data-hand'), '4')
   await shot('selected')
   await send({ type: 'action_state', expected_phase_seq: seq, action_type: null, ready: false, busy: false })
   await panel.waitForSelector('[data-hand].selected', { state: 'detached' })
+  await checkDesk()
+  await checkBacks()
   await btn.click()
   const act = await latest()
   assert.equal(act.action_type, 'discard')
@@ -190,6 +220,8 @@ async function run(browser) {
   await panel.waitForFunction(() => document.querySelector('.hint')?.textContent.includes('处理中'))
   await send({ type: 'action_result', ok: true, request_id: act.request_id })
   assert.equal(await btn.getAttribute('aria-disabled'), 'true')
+  await checkDesk()
+  await checkBacks()
   await btn.click({ force: true })
   assert.equal((await edits()).length, count)
   step(act)
@@ -209,6 +241,8 @@ async function run(browser) {
     assert.equal(await panel.locator('.rack1 .concealed .tile').count(), 14)
     assert.equal(await panel.locator('#center b').textContent(), String(project().public_state.remaining))
   }
+  await checkDesk()
+  await checkBacks()
   console.log('出牌成功', act.payload, '下一席', state.phase.active_speaker_id)
   while (state.data.p[0].river.length < 8 && !state.data.result) step()
   while (state.phase.active_speaker_id !== 'p0' && !state.data.result) step()
@@ -368,6 +402,7 @@ async function run(browser) {
   state.data.draw = 33
   seq++
   await sync()
+  const checkReach = await keepNodes('.plane, .rack, .rack .tile, #dora .tile')
   await panel.locator('[data-group=reach]').click()
   const candidate = panel.locator('[data-hand][data-tile="33"].candidate')
   await candidate.click()
@@ -381,6 +416,7 @@ async function run(browser) {
   const reach = await latest()
   assert.equal(reach.action_type, 'reach_33')
   await ready(reach)
+  await checkReach()
   assert.match(await panel.locator('.hint').textContent(), /听/)
   step(reach)
   await sync(project(), false, presentation)
